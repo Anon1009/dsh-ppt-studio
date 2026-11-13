@@ -1,7 +1,7 @@
 {
   "name": "dsh-ppt-studio",
   "version": "0.1.0",
-  "description": "DeepSeek Harness PPT Studio bundle: design-system skill & theme tokens, PPTX layout auditor & beautifier, and high-DPI chart/diagram generator.",
+  "description": "DeepSeek Harness (dsh) PPT Studio — 设计规范 Skill、6 套主题色板、0–100 审美体检与一键美化、300 DPI 图表/图示生成插件包。",
   "keywords": [
     "dsh",
     "dsh-plugin",

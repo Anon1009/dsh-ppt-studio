@@ -1,61 +1,93 @@
-# dsh-ppt-studio
+<div align="center">
+  <img src="./icon.svg" alt="dsh-ppt-studio" width="72" height="72" />
+  <h1>dsh-ppt-studio</h1>
+  <p><strong>DeepSeek Harness (<code>dsh</code>) 一站式 PPT 创作与美化插件包</strong></p>
+  <p>设计规范 Skill · 6 套主题色板 · 0–100 审美体检 · 一键非破坏式美化 · 300 DPI 图表与图示生成</p>
+  <p>
+    <a href="https://github.com/Anon1009/dsh-ppt-studio/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-2563EB?style=flat-square" alt="Release v0.1.0" /></a>
+    <img src="https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.1.0--alpha-0F172A?style=flat-square" alt="DeepSeek Harness" />
+    <img src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square" alt="License MIT" />
+  </p>
+  <p><a href="./docs/DETAIL.zh.md">详细文档 (中文)</a> · <a href="./docs/DETAIL.md">Documentation (English)</a></p>
+</div>
 
-DeepSeek Harness (`dsh`) 插件 Bundle，一站式提升 Agent **制作高颜值 PPT、审校排版瑕疵、统一设计主题与生成专业配图** 的能力。
+---
 
-## 包含的三个可独立开关插件
+## 为什么做这个插件？
 
-通过 `cordis.patch.yml` 挂载，可在 DSH Web 侧边栏 **Plugins** 中分别启用或配置：
+让 AI 直接写 `.pptx` 时，常见的问题是**文字墙堆砌、字号混乱、对比度不达标、元素越界重叠、配图风格割裂**。
 
-1. **`dsh-ppt-studio/design-skill`** (`ppt-studio-design-skill`)
-   - 注册 `ppt-design-mastery` Skill：将 16:9 安全网格、4 级字号阶梯、60-30-10 配色、WCAG 对比度、反文字墙卡片化、图表去噪等审美规范注入 Agent。
-   - 内置 6 套策划级设计主题（`executive-navy`、`minimal-ivory`、`tech-obsidian`、`academic-emerald`、`editorial-terracotta`、`morandi-slate`），暴露 `ppt_list_themes` 与 `ppt_get_theme` 工具。
-2. **`dsh-ppt-studio/beautifier`** (`ppt-studio-beautifier`)
-   - `ppt_audit`：对现有 `.pptx` 进行 0–100 分审美体检，精确诊断边界溢出、元素重叠、过小字号、字体杂乱、WCAG 对比度不足、文字墙与轻微对齐偏移。
-   - `ppt_beautify`：非破坏式美化现有 `.pptx`（输出 `<stem>-beautified.pptx`），自动应用主题色板、统一字体层级、WCAG 自动反色、美化表格斑马纹、对齐吸附、添加品牌顶条与页码，并返回美化前后评分对比。
-   - `ppt_apply_layout`：按 6 种高颜值版式原型（`cover`、`section_divider`、`kpi_cards`、`two_column_comparison`、`timeline_steps`、`chart_with_insights`）生成像素对齐的 16:9 幻灯片。
-3. **`dsh-ppt-studio/visuals`** (`ppt-studio-visuals`)
-   - `ppt_generate_chart`：生成 300 DPI 无多余边框、带直接数值标签的统计图表（`bar`、`horizontal_bar`、`line`、`area`、`donut`、`radar`、`waterfall`、`combo`），配色自动与主题同步，支持一步嵌入目标 `.pptx` 指定页。
-   - `ppt_generate_diagram`：生成同色系高清结构化图示（`architecture` 分层架构图、`flowchart` 流程图、`quadrant` 四象限图、`funnel` 转化漏斗图），支持一步嵌入目标 `.pptx`。
+**`dsh-ppt-studio`** 通过 `cordis.patch.yml` 为 DeepSeek Harness 注入完整的演示文稿设计工作流，涵盖三个可独立开关与配置的子插件：
 
-## 分发给他人使用（3 种方式）
+| 子插件 | 注册能力 | 核心作用 |
+| :--- | :--- | :--- |
+| **`dsh-ppt-studio/design-skill`** | Skill: `ppt-design-mastery`<br/>Tools: `ppt_list_themes`, `ppt_get_theme` | 注入 16:9 安全网格、4 级字号阶梯、60-30-10 配色与 WCAG 对比度规范，提供 6 套策划级主题色板 |
+| **`dsh-ppt-studio/beautifier`** | Tools: `ppt_audit`, `ppt_beautify`, `ppt_apply_layout` | 对现有 `.pptx` 进行 0–100 分审美诊断、一键非破坏式美化（输出对比评分），以及生成 6 种像素对齐的 16:9 版式 |
+| **`dsh-ppt-studio/visuals`** | Tools: `ppt_generate_chart`, `ppt_generate_diagram` | 生成 300 DPI 统计图表（8 类）与同色系结构化图示（4 类），支持通过 `insertInto` 一步嵌入 `.pptx` 指定页面 |
 
-本插件已内置 `engines.dsh` 兼容声明、预编译 `lib/` 产物，以及 **Python 依赖自动引导**（接收方电脑只要装有 Python 3.10+ 或 `uv`，首次调用 `ppt_*` 工具时会自动在用户缓存目录 `$DSH_HOME/cache/dsh-ppt-studio/venv` 或 `~/.cache/dsh-ppt-studio/venv` 初始化独立虚拟环境，无需手工配置）。
+---
 
-### 方式一：直接发 `.tgz` 安装包（最省事，无需发 GitHub/npm）
+## 快速安装
 
-1. 在插件目录打包：
-   ```bash
-   cd dsh-ppt-studio
-   npm run build
-   npm pack
-   ```
-   会生成 `dsh-ppt-studio-0.1.0.tgz`（已自动排除 `node_modules/` 与 `.venv/`）。
-2. 对方收到 `.tgz` 后，在 DSH Web 侧边栏 **Plugins → Add plugin** 输入该 `.tgz` 文件路径，或运行：
-   ```bash
-   dsh plugin --profile web add /path/to/dsh-ppt-studio-0.1.0.tgz
-   ```
+> 仓库已包含预编译的 `lib/` 产物，**无需额外构建步骤**，可直接通过 DeepSeek Harness 安装。
 
-### 方式二：通过 GitHub 仓库分享
-
-1. 将本目录推送到 GitHub 仓库（建议保留预编译的 `lib/` 目录，这样对方安装时不会触发 pnpm 11 的构建脚本拦截）。
-2. 为仓库添加 `dsh-plugin` topic 便于社区发现。
-3. 对方在 DSH Plugins 界面或 CLI 直接安装：
-   ```bash
-   dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio
-   ```
-
-### 方式三：发布到 npm
+### 方式一：CLI 一键安装（推荐）
 
 ```bash
-npm run build
-npm publish --access public
-```
-发布后，任何人都可以直接一条命令安装：
-```bash
-dsh plugin --profile web add dsh-ppt-studio
+# 安装最新 main 分支
+dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio
+
+# 或锁定 v0.1.0 版本
+dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio#v0.1.0
 ```
 
-> 如对方网络受限、无法首次自动拉取 PyPI 依赖，可在其机器提前运行一次 `npx dsh-ppt-studio-setup` 或手动 `pip install -r python/requirements.txt`，也可以在插件设置里关闭 `autoInstallPythonDeps` 并指定本地 `pythonExecutable`。
+### 方式二：在 DSH Web 界面安装
+
+1. 打开 DeepSeek Harness Web 侧边栏 **Plugins → Add plugin**。
+2. 填入仓库地址：`https://github.com/Anon1009/dsh-ppt-studio`（或本地 `.tgz` 安装包路径）。
+3. 在插件列表中按需启用 / 配置 `design-skill`、`beautifier`、`visuals`。
+
+### 运行环境说明（Python 依赖自动引导）
+
+- 本机仅需安装 **Python 3.10+**（或 `uv`）。
+- 首次调用 `ppt_*` 工具时，插件会自动在用户缓存目录（`$DSH_HOME/cache/dsh-ppt-studio/venv` 或 `~/.cache/dsh-ppt-studio/venv`）初始化独立虚拟环境并安装 `python-pptx`、`matplotlib`、`Pillow`，无需手工配置。
+- 如处于受限/离线环境，可提前执行 `npx dsh-ppt-studio-setup` 或手动 `pip install -r python/requirements.txt`，也可在插件设置中关闭 `autoInstallPythonDeps` 并指定本地 `pythonExecutable`。
+
+---
+
+## 内置能力一览
+
+### 6 套策划级设计主题
+
+| 主题 ID | 视觉风格 | 适用场景 |
+| :--- | :--- | :--- |
+| `executive-navy` | 深海蓝 + 琥珀金 | 商业汇报、高管述职、战略规划 |
+| `minimal-ivory` | 象牙白 + 炭黑极简 | 产品发布、设计评审、极简风演讲 |
+| `tech-obsidian` | 曜石黑 + 霓虹青紫 | 技术架构、AI/云原生发布、开发者分享 |
+| `academic-emerald` | 祖母绿 + 暖灰学术 | 论文答辩、科研报告、数据分析 |
+| `editorial-terracotta` | 陶土橙 + 米白杂志感 | 品牌故事、市场洞察、创意提案 |
+| `morandi-slate` | 莫兰迪灰蓝 | 咨询报告、项目复盘、通用商务 |
+
+### 版式与配图支持
+
+- **6 种 16:9 版式原型（`ppt_apply_layout`）**：`cover`（封面）、`section_divider`（章节过渡）、`kpi_cards`（指标卡片）、`two_column_comparison`（双栏对比）、`timeline_steps`（时间轴/步骤）、`chart_with_insights`（左图右洞察）。
+- **8 类 300 DPI 统计图表（`ppt_generate_chart`）**：`bar`、`horizontal_bar`、`line`、`area`、`donut`、`radar`、`waterfall`、`combo`，自动同步主题色板并去除多余边框与图例噪音。
+- **4 类结构化图示（`ppt_generate_diagram`）**：`architecture`（分层架构图）、`flowchart`（流程图）、`quadrant`（四象限图）、`funnel`（转化漏斗图）。
+
+---
+
+## 使用示例
+
+安装并启用插件后，直接在 DeepSeek Harness 中对 Agent 下达自然语言指令即可：
+
+- **美化现有 PPT**：
+  > 「先用 `ppt_audit` 诊断一下 `deck.pptx` 的排版问题，再用 `tech-obsidian` 主题帮我美化并输出前后评分对比。」
+- **从零制作高颜值汇报**：
+  > 「按 `executive-navy` 主题做一份 6 页的 Q3 产品复盘 PPT，包含封面、核心 KPI 卡片页、各渠道增速瀑布图页和未来规划时间轴页。」
+- **生成配图并嵌入指定页**：
+  > 「画一张同色系的系统分层架构图，直接嵌入到 `proposal.pptx` 的第 3 页右侧。」
+
+---
 
 ## 本地开发与测试
 
@@ -66,3 +98,7 @@ python3 -m venv .venv && .venv/bin/pip install -r python/requirements.txt
 npm run test:python
 npm run test:node
 ```
+
+## License
+
+[MIT](./LICENSE)
