@@ -1,0 +1,9 @@
+node_modules/
+.venv/
+tests/
+tsconfig.json
+*.tgz
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.DS_Store

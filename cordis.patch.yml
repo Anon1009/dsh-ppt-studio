@@ -1,0 +1,21 @@
+# dsh-ppt-studio bundle patch: mounts the three modular PPT creation & beautification plugins.
+# Users can toggle each plugin independently in the DSH Plugins panel or cordis.patch.yml.
+- insert:
+    - id: ppt-studio-design-skill
+      name: 'dsh-ppt-studio/design-skill'
+      config:
+        injectPromptHint: true
+        sectionOrder: 165
+    - id: ppt-studio-beautifier
+      name: 'dsh-ppt-studio/beautifier'
+      config:
+        defaultTheme: executive-navy
+        pythonExecutable: auto
+        autoInstallPythonDeps: true
+    - id: ppt-studio-visuals
+      name: 'dsh-ppt-studio/visuals'
+      config:
+        defaultTheme: executive-navy
+        defaultDpi: 300
+        pythonExecutable: auto
+        autoInstallPythonDeps: true
