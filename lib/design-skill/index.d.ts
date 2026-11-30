@@ -3,6 +3,9 @@ import z from '@deepseek-ai/schemastery';
 export interface Config {
     injectPromptHint: boolean;
     sectionOrder: number;
+    pythonExecutable: string;
+    autoInstallPythonDeps: boolean;
+    pipIndexUrl: string;
 }
 export declare const Config: z<Partial<Config>, Config>;
 export declare const name = "ppt-studio-design-skill";

@@ -6,22 +6,38 @@ import { BUNDLED_SKILL_RANK, type SkillCandidate } from '@deepseek-ai/dsh-skill'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { parse as parseYaml } from 'yaml'
-import { getPackageRoot, getThemeById, loadThemes, THEME_IDS } from '../shared/themes.js'
+import { resolveToolPath, resolveWorkingDirectory } from '../shared/path-resolve.js'
+import { runPythonCli } from '../shared/python-runner.js'
+import { getPackageRoot, getThemeById, loadThemes, THEME_IDS, type JsonValue, type PptTheme } from '../shared/themes.js'
 
 const SKILL_NAME = 'ppt-design-mastery'
 
 export interface Config {
   injectPromptHint: boolean
   sectionOrder: number
+  pythonExecutable: string
+  autoInstallPythonDeps: boolean
+  pipIndexUrl: string
 }
 
 export const Config: z<Partial<Config>, Config> = z.object({
   injectPromptHint: z.boolean().default(true).description('Inject a short PPT Studio design-system reminder into the system prompt.'),
   sectionOrder: z.number().default(165).description('System prompt section sort order.'),
+  pythonExecutable: z.string().default('auto').description('Python executable path, or "auto" to auto-detect .venv / cache venv / PATH.'),
+  autoInstallPythonDeps: z.boolean().default(true).description('Automatically install core Python deps (python-pptx/Pillow) in cache venv if missing.'),
+  pipIndexUrl: z.string().default('').description('Optional custom PyPI mirror URL (or set DSH_PPT_PIP_INDEX_URL).'),
 })
 
 export const name = 'ppt-studio-design-skill'
 export const inject = ['skills'] as const
+
+interface ExtractThemeResult {
+  theme: PptTheme
+  saved: boolean
+  cachePath: string | null
+  detectedXmlColors: Record<string, string>
+  detectedSlideFonts: string[]
+}
 
 function parseSkillMarkdown(raw: string, filePath: string): { description: string; content: string } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(raw)
@@ -39,6 +55,9 @@ function parseSkillMarkdown(raw: string, filePath: string): { description: strin
 export function apply(ctx: Context, config: Partial<Config> = {}): void {
   const injectPromptHint = config.injectPromptHint ?? true
   const sectionOrder = config.sectionOrder ?? 165
+  const pythonExecutable = config.pythonExecutable ?? 'auto'
+  const autoInstallPythonDeps = config.autoInstallPythonDeps ?? true
+  const pipIndexUrl = config.pipIndexUrl || undefined
   const skillDir = join(getPackageRoot(), 'assets', 'skills', SKILL_NAME)
   const skillFile = join(skillDir, 'SKILL.md')
 
@@ -81,7 +100,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
   ctx.inject(['tools'], innerCtx => {
     innerCtx.tools.register(defineTool({
       name: 'ppt_list_themes',
-      description: 'List all curated PPT Studio design themes with their mode, target audience, and primary/accent hex colors.',
+      description: 'List all built-in PPT Studio design themes (including classroom eye-care themes) merged with any custom themes extracted via ppt_extract_theme.',
       parameters: {},
       output: {
         schema: {
@@ -98,6 +117,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
                   id: { type: 'string', required: true },
                   name: { type: 'string', required: true },
                   mode: { type: 'string', enum: ['light', 'dark'], required: true },
+                  source: { type: 'string', enum: ['builtin', 'custom'], required: true },
                   audience: { type: 'string', required: true },
                   primary: { type: 'string', required: true },
                   accent: { type: 'string', required: true },
@@ -109,7 +129,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
         },
         render: (_args, value) => {
           const lines = value.themes.map(
-            t => `- **${t.id}** (${t.name}, ${t.mode}): ${t.audience} | 主色 ${t.primary} / 强调色 ${t.accent} / 背景 ${t.background}`,
+            t => `- **${t.id}** (${t.name}, ${t.mode}, ${t.source}): ${t.audience} | 主色 ${t.primary} / 强调色 ${t.accent} / 背景 ${t.background}`,
           )
           return [{ type: 'text', text: `可用 PPT 设计主题 (${value.themes.length} 套):\n${lines.join('\n')}` }]
         },
@@ -120,6 +140,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
           id: t.id,
           name: t.name,
           mode: t.mode,
+          source: (t.source === 'custom' ? 'custom' : 'builtin') as 'builtin' | 'custom',
           audience: t.audience,
           primary: t.colors.primary,
           accent: t.colors.accent,
@@ -132,13 +153,12 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
 
     innerCtx.tools.register(defineTool({
       name: 'ppt_get_theme',
-      description: 'Get the full design tokens (colors, chart palette, typography sizes, margins, and gutters) for a specific PPT Studio theme.',
+      description: `Get the full design tokens (colors, chart palette, typography sizes, margins, and gutters) for a built-in theme (${THEME_IDS.join(', ')}) or any custom extracted theme ID.`,
       parameters: {
         theme: {
           type: 'string',
           required: true,
-          enum: THEME_IDS,
-          description: 'Theme identifier.',
+          description: `Theme identifier. Built-in IDs: ${THEME_IDS.join(', ')}; or any custom theme ID saved via ppt_extract_theme.`,
         },
       },
       output: {
@@ -149,6 +169,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
             id: { type: 'string', required: true },
             name: { type: 'string', required: true },
             mode: { type: 'string', enum: ['light', 'dark'], required: true },
+            source: { type: 'string', enum: ['builtin', 'custom'], required: true },
             audience: { type: 'string', required: true },
             colors: { type: 'json', required: true },
             typography: { type: 'json', required: true },
@@ -167,6 +188,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
           id: t.id,
           name: t.name,
           mode: t.mode,
+          source: (t.source === 'custom' ? 'custom' : 'builtin') as 'builtin' | 'custom',
           audience: t.audience,
           colors: t.colors as unknown as Record<string, string | string[]>,
           typography: t.typography as unknown as Record<string, string | number>,
@@ -174,6 +196,96 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
         }
       },
       presentCall: args => ({ card: 'generic', title: `Get theme tokens: ${args.theme}`, kind: 'read' }),
+    }))
+
+    innerCtx.tools.register(defineTool({
+      name: 'ppt_extract_theme',
+      description: 'Extract color palette and font tokens from an existing .pptx or .potx template file and persist them to the user custom-theme cache so ppt_list_themes, ppt_get_theme, ppt_build_deck, and ppt_beautify can reuse them.',
+      timeoutMs: 30_000,
+      parameters: {
+        inputPath: {
+          type: 'string',
+          required: true,
+          description: 'Path to the source .pptx or .potx template file.',
+        },
+        themeId: {
+          type: 'string',
+          description: 'Optional custom theme slug ID (defaults to sanitized file stem).',
+        },
+        themeName: {
+          type: 'string',
+          description: 'Optional human-readable theme display name.',
+        },
+        audience: {
+          type: 'string',
+          description: 'Optional description of intended audience or brand.',
+        },
+        save: {
+          type: 'boolean',
+          description: 'Persist extracted theme to user cache (default true).',
+        },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            theme: { type: 'json', required: true },
+            saved: { type: 'boolean', required: true },
+            cachePath: {
+              oneOf: [{ type: 'string' }, { type: 'null' }],
+              required: true,
+            },
+            detectedXmlColors: { type: 'json', required: true },
+            detectedSlideFonts: { type: 'array', required: true, items: { type: 'string' } },
+          },
+        },
+        render: (_args, v) => {
+          const t = v.theme as unknown as PptTheme
+          const savedLine = v.saved && v.cachePath ? `已保存到自定义主题缓存: ${v.cachePath}` : '未写入缓存（仅预览提取结果）'
+          return [{
+            type: 'text',
+            text: [
+              `已从模板提取主题 **${t.id}** (${t.name}, ${t.mode})`,
+              `主色 ${t.colors.primary} | 辅助色 ${t.colors.secondary} | 强调色 ${t.colors.accent} | 背景 ${t.colors.background}`,
+              `字体: 标题 ${t.typography.headingFont} / 正文 ${t.typography.bodyFont}`,
+              savedLine,
+            ].join('\n'),
+          }]
+        },
+      },
+      isConcurrencySafe: () => false,
+      async execute(args, exec) {
+        const cwd = await resolveWorkingDirectory(ctx, exec)
+        const resolvedInput = resolveToolPath(cwd, args.inputPath)
+        const res = await runPythonCli<ExtractThemeResult>('extract_theme', {
+          inputPath: resolvedInput,
+          themeId: args.themeId,
+          themeName: args.themeName,
+          audience: args.audience,
+          save: args.save ?? true,
+        }, {
+          pythonExecutable,
+          autoInstallPythonDeps,
+          pipIndexUrl,
+          depLevel: 'core',
+          cwd,
+          signal: exec.signal,
+        })
+        return {
+          theme: res.theme as unknown as JsonValue,
+          saved: res.saved,
+          cachePath: res.cachePath,
+          detectedXmlColors: res.detectedXmlColors as unknown as JsonValue,
+          detectedSlideFonts: res.detectedSlideFonts,
+        }
+      },
+      presentCall: args => ({
+        card: 'generic',
+        title: `Extract theme from template: ${args.inputPath}`,
+        kind: 'read',
+        locations: [{ path: args.inputPath }],
+      }),
     }))
   })
 
@@ -184,7 +296,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
         order: sectionOrder,
         interpolate: false,
         text: () =>
-          'When creating, editing, or beautifying PowerPoint (.pptx) presentations, load the `ppt-design-mastery` skill for grid, typography, and 60-30-10 color rules, and prefer `ppt_audit`, `ppt_beautify`, `ppt_apply_layout`, `ppt_generate_chart`, and `ppt_generate_diagram` alongside `office_render` visual checks.',
+          'When creating, inspecting, restructuring, or beautifying PowerPoint (.pptx) presentations, load the `ppt-design-mastery` skill for grid, typography, and 60-30-10 color rules, and prefer `ppt_inspect`, `ppt_build_deck`, `ppt_audit`, `ppt_beautify`, `ppt_redesign_slide`, `ppt_apply_layout`, `ppt_extract_theme`, `ppt_generate_chart`, `ppt_generate_diagram`, and `ppt_render_preview`.',
       })
     })
   }

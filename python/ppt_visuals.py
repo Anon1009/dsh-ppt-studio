@@ -1,19 +1,20 @@
-"""High-DPI theme-synced statistical chart and structured diagram generator for PPTX."""
+"""High-DPI theme-synced statistical charts (PNG & native editable PPTX) and 8 structured diagrams."""
 
 from __future__ import annotations
 
 import math
-import textwrap
 from pathlib import Path
 from typing import Any
 
-import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Polygon
-import numpy as np
 from pptx import Presentation
-from pptx.util import Inches
+from pptx.util import Inches, Pt
 
-from themes import configure_matplotlib_fonts, get_theme, pick_contrast_color
+from fonts import configure_matplotlib_fonts, resolve_cjk_font, wrap_cjk_text
+from themes import get_theme, hex_to_pptx_rgb, pick_contrast_color
+
+NATIVE_CHART_TYPES = {"bar", "horizontal_bar", "line", "area", "donut"}
+ALL_CHART_TYPES = ("bar", "horizontal_bar", "line", "area", "donut", "radar", "waterfall", "combo")
+ALL_DIAGRAM_TYPES = ("architecture", "flowchart", "quadrant", "funnel", "roadmap", "cycle", "matrix", "tree")
 
 
 def _embed_image_into_pptx(
@@ -54,8 +55,164 @@ def _format_num(val: float) -> str:
     return f"{val:.1f}"
 
 
+def add_native_chart_to_slide(
+    slide: Any,
+    chart_type: str,
+    categories: list[str],
+    series: list[dict[str, Any]],
+    theme: dict[str, Any],
+    left_in: float = 0.75,
+    top_in: float = 1.55,
+    width_in: float = 7.4,
+    height_in: float = 4.6,
+    title: str | None = None,
+) -> Any:
+    """Create a PowerPoint/WPS native editable chart directly on `slide`."""
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+
+    type_map = {
+        "bar": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "horizontal_bar": XL_CHART_TYPE.BAR_CLUSTERED,
+        "line": XL_CHART_TYPE.LINE_MARKERS,
+        "area": XL_CHART_TYPE.AREA,
+        "donut": XL_CHART_TYPE.DOUGHNUT,
+    }
+    if chart_type not in type_map:
+        raise ValueError(f"Native chart does not support '{chart_type}'")
+
+    chart_data = CategoryChartData()
+    chart_data.categories = [str(c) for c in categories]
+
+    target_series = series[:1] if chart_type == "donut" else series
+    for idx, s in enumerate(target_series):
+        vals = [float(v) for v in s["values"]]
+        if len(vals) != len(categories):
+            raise ValueError(f"Series '{s.get('name', idx)}' length mismatch with categories")
+        chart_data.add_series(str(s.get("name", f"系列 {idx + 1}")), tuple(vals))
+
+    chart_shape = slide.shapes.add_chart(
+        type_map[chart_type],
+        Inches(left_in),
+        Inches(top_in),
+        Inches(width_in),
+        Inches(height_in),
+        chart_data,
+    )
+    chart = chart_shape.chart
+    colors = theme["colors"]
+    palette = colors["chartPalette"]
+    font_name = resolve_cjk_font(theme["typography"].get("bodyFont"), style="sans")
+
+    try:
+        chart.font.name = font_name
+        chart.font.size = Pt(11)
+        chart.font.color.rgb = hex_to_pptx_rgb(colors["textPrimary"])
+    except Exception:
+        pass
+
+    if title:
+        chart.has_title = True
+        tf = chart.chart_title.text_frame
+        tf.text = title
+        for p in tf.paragraphs:
+            for r in p.runs:
+                r.font.name = font_name
+                r.font.size = Pt(14)
+                r.font.bold = True
+                r.font.color.rgb = hex_to_pptx_rgb(colors["textPrimary"])
+    else:
+        chart.has_title = False
+
+    if len(target_series) > 1 or chart_type == "donut":
+        chart.has_legend = True
+        chart.legend.position = XL_LEGEND_POSITION.BOTTOM
+        chart.legend.include_in_layout = False
+    else:
+        chart.has_legend = False
+
+    # Apply theme colors to series (or points for donut)
+    try:
+        if chart_type == "donut":
+            ser0 = chart.series[0]
+            for pt_idx in range(len(categories)):
+                pt = ser0.points[pt_idx]
+                pt.format.fill.solid()
+                pt.format.fill.fore_color.rgb = hex_to_pptx_rgb(palette[pt_idx % len(palette)])
+        else:
+            for idx, ser in enumerate(chart.series):
+                c_hex = target_series[idx].get("color") or palette[idx % len(palette)]
+                if chart_type == "line":
+                    ser.format.line.color.rgb = hex_to_pptx_rgb(c_hex)
+                    ser.format.line.width = Pt(2.5)
+                else:
+                    ser.format.fill.solid()
+                    ser.format.fill.fore_color.rgb = hex_to_pptx_rgb(c_hex)
+    except Exception:
+        pass
+
+    # Clean data labels on plot
+    try:
+        plot = chart.plots[0]
+        plot.has_data_labels = True
+        dl = plot.data_labels
+        dl.font.size = Pt(10)
+        dl.font.name = font_name
+        dl.font.color.rgb = hex_to_pptx_rgb(colors["textPrimary"])
+    except Exception:
+        pass
+
+    return chart_shape
+
+
+def _generate_native_chart_in_pptx(
+    chart_type: str,
+    categories: list[str],
+    series: list[dict[str, Any]],
+    theme: dict[str, Any],
+    title: str | None,
+    width_in: float,
+    height_in: float,
+    insert_into: dict[str, Any],
+) -> dict[str, Any]:
+    pptx_path = Path(insert_into["pptxPath"])
+    if not pptx_path.exists():
+        prs = Presentation()
+        prs.slide_width = Inches(13.333)
+        prs.slide_height = Inches(7.5)
+        blank = prs.slide_layouts[min(6, len(prs.slide_layouts) - 1)]
+        prs.slides.add_slide(blank)
+        pptx_path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        prs = Presentation(str(pptx_path))
+
+    slide_index = int(insert_into.get("slideIndex", len(prs.slides)))
+    if slide_index < 1 or slide_index > len(prs.slides):
+        raise ValueError(f"slideIndex {slide_index} out of range (1..{len(prs.slides)})")
+    slide = prs.slides[slide_index - 1]
+    left = float(insert_into.get("leftIn", 0.75))
+    top = float(insert_into.get("topIn", 1.55))
+    w = float(insert_into.get("widthIn", width_in))
+    h = float(insert_into.get("heightIn", height_in))
+
+    add_native_chart_to_slide(
+        slide=slide,
+        chart_type=chart_type,
+        categories=categories,
+        series=series,
+        theme=theme,
+        left_in=left,
+        top_in=top,
+        width_in=w,
+        height_in=h,
+        title=title,
+    )
+    prs.save(str(pptx_path))
+    return {"pptxPath": str(pptx_path), "slideIndex": slide_index}
+
+
 def generate_chart(
-    output_path: str,
+    output_path: str | None,
     chart_type: str,
     categories: list[str],
     series: list[dict[str, Any]],
@@ -68,17 +225,61 @@ def generate_chart(
     width_in: float = 7.6,
     height_in: float = 4.6,
     insert_into: dict[str, Any] | None = None,
+    mode: str = "image",
 ) -> dict[str, Any]:
     if not categories:
         raise ValueError("categories must be a non-empty list")
     if not series:
         raise ValueError("series must be a non-empty list")
 
-    theme = get_theme(theme_id)
-    colors = theme["colors"]
-    configure_matplotlib_fonts(theme["typography"].get("headingFont"))
+    requested_mode = (mode or "image").strip().lower()
+    if requested_mode not in {"image", "native"}:
+        raise ValueError(f"Unsupported chart mode '{mode}'. Expected 'image' or 'native'.")
 
-    bg_color = "none" if transparent else colors["surface"]
+    theme = get_theme(theme_id)
+    fallback_used = False
+    fallback_reason: str | None = None
+
+    # Native editable PowerPoint/WPS chart path
+    if requested_mode == "native":
+        if chart_type in NATIVE_CHART_TYPES and insert_into and insert_into.get("pptxPath"):
+            inserted = _generate_native_chart_in_pptx(
+                chart_type=chart_type,
+                categories=categories,
+                series=series,
+                theme=theme,
+                title=title,
+                width_in=width_in,
+                height_in=height_in,
+                insert_into=insert_into,
+            )
+            return {
+                "outputPath": str(output_path or inserted["pptxPath"]),
+                "chartType": chart_type,
+                "theme": theme["id"],
+                "dpi": dpi,
+                "requestedMode": requested_mode,
+                "actualMode": "native",
+                "fallbackUsed": False,
+                "fallbackReason": None,
+                "insertedInto": inserted,
+            }
+        fallback_used = True
+        if chart_type not in NATIVE_CHART_TYPES:
+            fallback_reason = f"图表类型 '{chart_type}' 超出原生可编辑图表支持范围 ({', '.join(sorted(NATIVE_CHART_TYPES))})，已优雅降级为 {dpi} DPI 高清位图。"
+        else:
+            fallback_reason = "未指定 insertInto.pptxPath，已优雅降级为高分辨率 PNG 位图输出。"
+
+    if not output_path:
+        raise ValueError("outputPath is required when rendering chart as PNG image")
+
+    # Lazy import matplotlib & numpy only for raster image rendering
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    colors = theme["colors"]
+    configure_matplotlib_fonts(theme["typography"].get("headingFont"), style="sans")
+
     fg_primary = colors["textPrimary"]
     fg_secondary = colors["textSecondary"]
     grid_color = colors["border"]
@@ -169,11 +370,12 @@ def generate_chart(
         heights = [abs(v) for v in vals]
         x = np.arange(len(categories))
         bars = ax.bar(x, heights, bottom=bottoms, width=0.56, color=bar_colors, edgecolor="none", zorder=3)
+        max_h = max(heights) if heights else 1.0
         for idx_b, bar in enumerate(bars):
             v = vals[idx_b]
             top_y = bottoms[idx_b] + heights[idx_b]
             label = f"{'+' if v > 0 and idx_b > 0 and idx_b < len(vals) - 1 else ''}{_format_num(v)}"
-            ax.text(bar.get_x() + bar.get_width() / 2, top_y + max(heights) * 0.025, label, ha="center", va="bottom", fontsize=9.5, fontweight="bold", color=fg_primary)
+            ax.text(bar.get_x() + bar.get_width() / 2, top_y + max_h * 0.025, label, ha="center", va="bottom", fontsize=9.5, fontweight="bold", color=fg_primary)
         ax.set_xticks(x)
         ax.set_xticklabels(categories, color=fg_primary, fontsize=10)
         ax.grid(axis="y", color=grid_color, linestyle="--", linewidth=0.7, alpha=0.7, zorder=0)
@@ -307,12 +509,26 @@ def generate_chart(
         "chartType": chart_type,
         "theme": theme["id"],
         "dpi": dpi,
+        "requestedMode": requested_mode,
+        "actualMode": "image",
+        "fallbackUsed": fallback_used,
+        "fallbackReason": fallback_reason,
         "insertedInto": inserted,
     }
 
 
-def _wrap_text(text: str, width: int = 16) -> str:
-    return "\n".join(textwrap.wrap(text, width=width)) if text else ""
+def _wrap_cjk(text: str, max_units: float = 12.0) -> str:
+    return "\n".join(wrap_cjk_text(text, max_units=max_units)) if text else ""
+
+
+def _normalize_tree_node(node: Any) -> dict[str, Any]:
+    if isinstance(node, str):
+        return {"label": node, "sub": "", "children": []}
+    return {
+        "label": str(node.get("label", node.get("title", ""))),
+        "sub": str(node.get("sub", node.get("desc", ""))),
+        "children": [_normalize_tree_node(ch) for ch in node.get("children", [])],
+    }
 
 
 def generate_diagram(
@@ -327,9 +543,12 @@ def generate_diagram(
     height_in: float = 5.2,
     insert_into: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Polygon
+
     theme = get_theme(theme_id)
     colors = theme["colors"]
-    configure_matplotlib_fonts(theme["typography"].get("headingFont"))
+    configure_matplotlib_fonts(theme["typography"].get("headingFont"), style="sans")
     palette = colors["chartPalette"]
 
     fig, ax = plt.subplots(figsize=(width_in, height_in), dpi=dpi)
@@ -365,7 +584,6 @@ def generate_diagram(
                 linewidth=1.2, edgecolor=layer_color, facecolor=colors["surfaceAlt"], alpha=0.9,
             )
             ax.add_patch(bg_rect)
-            # Layer label pill on left
             pill = FancyBboxPatch(
                 (4.5, ly + 1.5), 17, layer_h - 3.0,
                 boxstyle="round,pad=0.2,rounding_size=1.5",
@@ -373,7 +591,7 @@ def generate_diagram(
             )
             ax.add_patch(pill)
             pill_fg = pick_contrast_color(layer_color, colors["textOnDark"], colors["textPrimary"])
-            ax.text(13, ly + layer_h / 2, _wrap_text(layer.get("name", f"Layer {li + 1}"), 10), ha="center", va="center", fontsize=10, fontweight="bold", color=pill_fg)
+            ax.text(13, ly + layer_h / 2, _wrap_cjk(layer.get("name", f"Layer {li + 1}"), 7), ha="center", va="center", fontsize=10, fontweight="bold", color=pill_fg)
 
             nodes = layer.get("nodes", [])
             if nodes:
@@ -381,6 +599,7 @@ def generate_diagram(
                 nw_total = 71.5
                 ngap = 2.0
                 nw = (nw_total - ngap * (len(nodes) - 1)) / len(nodes)
+                max_u = max(6.0, nw * 0.42)
                 for ni, node in enumerate(nodes):
                     nx = nx0 + ni * (nw + ngap)
                     nbox = FancyBboxPatch(
@@ -392,10 +611,10 @@ def generate_diagram(
                     label = node if isinstance(node, str) else node.get("label", "")
                     sub = "" if isinstance(node, str) else node.get("sub", "")
                     if sub:
-                        ax.text(nx + nw / 2, ly + layer_h * 0.60, _wrap_text(label, 14), ha="center", va="center", fontsize=9.5, fontweight="bold", color=colors["textPrimary"])
-                        ax.text(nx + nw / 2, ly + layer_h * 0.32, _wrap_text(sub, 16), ha="center", va="center", fontsize=8, color=colors["textSecondary"])
+                        ax.text(nx + nw / 2, ly + layer_h * 0.60, _wrap_cjk(label, max_u), ha="center", va="center", fontsize=9.5, fontweight="bold", color=colors["textPrimary"])
+                        ax.text(nx + nw / 2, ly + layer_h * 0.32, _wrap_cjk(sub, max_u + 2), ha="center", va="center", fontsize=8, color=colors["textSecondary"])
                     else:
-                        ax.text(nx + nw / 2, ly + layer_h / 2, _wrap_text(label, 14), ha="center", va="center", fontsize=9.5, fontweight="bold", color=colors["textPrimary"])
+                        ax.text(nx + nw / 2, ly + layer_h / 2, _wrap_cjk(label, max_u), ha="center", va="center", fontsize=9.5, fontweight="bold", color=colors["textPrimary"])
 
             if li < n_layers - 1:
                 arr = FancyArrowPatch(
@@ -414,6 +633,7 @@ def generate_diagram(
         box_w = (92 - gap * (n - 1)) / n
         box_h = 44
         cy = content_top * 0.52 - box_h / 2
+        max_u = max(6.0, box_w * 0.42)
 
         for i, step in enumerate(steps):
             bx = 4 + i * (box_w + gap)
@@ -434,9 +654,9 @@ def generate_diagram(
             ax.text(bx + box_w / 2, cy + box_h - 5.5, f"STEP {i + 1:02d}", ha="center", va="center", fontsize=9, fontweight="bold", color=h_fg)
             title_txt = step if isinstance(step, str) else step.get("title", "")
             desc_txt = "" if isinstance(step, str) else step.get("desc", "")
-            ax.text(bx + box_w / 2, cy + box_h * 0.56, _wrap_text(title_txt, 12), ha="center", va="center", fontsize=10.5, fontweight="bold", color=colors["textPrimary"])
+            ax.text(bx + box_w / 2, cy + box_h * 0.56, _wrap_cjk(title_txt, max_u), ha="center", va="center", fontsize=10.5, fontweight="bold", color=colors["textPrimary"])
             if desc_txt:
-                ax.text(bx + box_w / 2, cy + box_h * 0.25, _wrap_text(desc_txt, 14), ha="center", va="center", fontsize=8.5, color=colors["textSecondary"])
+                ax.text(bx + box_w / 2, cy + box_h * 0.25, _wrap_cjk(desc_txt, max_u + 2), ha="center", va="center", fontsize=8.5, color=colors["textSecondary"])
 
             if i < n - 1:
                 arr = FancyArrowPatch(
@@ -510,8 +730,251 @@ def generate_diagram(
             ax.text(cx, (y1 + y0) / 2, f"{label}  {val}".strip(), ha="center", va="center", fontsize=10.5, fontweight="bold", color=fg)
             if st.get("rate"):
                 ax.text(cx + w_top / 2 + 3, (y1 + y0) / 2, str(st["rate"]), ha="left", va="center", fontsize=9.5, fontweight="bold", color=colors["secondary"])
+
+    elif diagram_type == "roadmap":
+        phases = spec.get("phases", [])
+        if not phases:
+            raise ValueError("roadmap diagram requires spec.phases")
+        n = len(phases)
+        gap = 2.4
+        phase_w = (92 - gap * (n - 1)) / n
+        axis_y = content_top - 14
+        ax.plot([4, 96], [axis_y, axis_y], color=colors["border"], linewidth=2.5, zorder=1)
+        max_u = max(7.0, phase_w * 0.45)
+
+        for i, ph in enumerate(phases):
+            px = 4 + i * (phase_w + gap)
+            c = palette[i % len(palette)]
+            # Header chevron / pill on timeline
+            pill = FancyBboxPatch(
+                (px, axis_y - 4.5), phase_w, 9.5,
+                boxstyle="round,pad=0.2,rounding_size=2.0",
+                linewidth=0, facecolor=c, zorder=3,
+            )
+            ax.add_patch(pill)
+            fg = pick_contrast_color(c, colors["textOnDark"], colors["textPrimary"])
+            period = str(ph.get("period", f"Phase {i + 1}"))
+            name = str(ph.get("name", ""))
+            hdr_txt = f"{period} · {name}" if name else period
+            ax.text(px + phase_w / 2, axis_y + 0.2, _wrap_cjk(hdr_txt, max_u), ha="center", va="center", fontsize=9.5, fontweight="bold", color=fg, zorder=4)
+
+            # Vertical drop stem
+            ax.plot([px + phase_w / 2, px + phase_w / 2], [axis_y - 4.5, axis_y - 10], color=c, linewidth=1.6, zorder=2)
+
+            # Milestones card below
+            card_top = axis_y - 10
+            card_h = card_top - 8
+            card = FancyBboxPatch(
+                (px, 8), phase_w, card_h,
+                boxstyle="round,pad=0.3,rounding_size=2.0",
+                linewidth=1.2, edgecolor=colors["border"], facecolor=colors["surfaceAlt"], zorder=2,
+            )
+            ax.add_patch(card)
+            milestones = ph.get("milestones", ph.get("items", []))
+            if milestones:
+                step_h = (card_h - 6) / max(1, len(milestones))
+                for mi, ms in enumerate(milestones[:5]):
+                    my = card_top - 4 - (mi + 0.5) * step_h
+                    dot = Circle((px + 3.2, my), radius=1.1, facecolor=c, edgecolor="none", zorder=4)
+                    ax.add_patch(dot)
+                    ms_txt = ms if isinstance(ms, str) else ms.get("title", "")
+                    ax.text(px + 5.6, my, _wrap_cjk(ms_txt, max_u - 1.5), ha="left", va="center", fontsize=8.8, color=colors["textPrimary"], zorder=4)
+
+    elif diagram_type == "cycle":
+        steps = spec.get("steps", [])
+        if not steps:
+            raise ValueError("cycle diagram requires spec.steps")
+        n = min(6, len(steps))
+        steps = steps[:n]
+        cx, cy = 50.0, content_top * 0.49
+        rx, ry = 31.0, content_top * 0.34
+
+        # Center hub
+        center_label = str(spec.get("centerLabel", "持续闭环"))
+        hub = Circle((cx, cy), radius=10.5, facecolor=colors["surfaceAlt"], edgecolor=colors["primary"], linewidth=1.8, zorder=3)
+        ax.add_patch(hub)
+        ax.text(cx, cy, _wrap_cjk(center_label, 6), ha="center", va="center", fontsize=10.5, fontweight="bold", color=colors["primary"], zorder=4)
+
+        node_w = 21.0
+        node_h = 15.0
+        coords: list[tuple[float, float]] = []
+        for i in range(n):
+            angle = math.pi / 2 - (2 * math.pi * i / n)
+            nx = cx + rx * math.cos(angle)
+            ny = cy + ry * math.sin(angle)
+            coords.append((nx, ny))
+
+        # Curved connecting arrows between consecutive nodes
+        for i in range(n):
+            x1, y1 = coords[i]
+            x2, y2 = coords[(i + 1) % n]
+            arr = FancyArrowPatch(
+                (x1, y1), (x2, y2),
+                connectionstyle="arc3,rad=-0.22",
+                arrowstyle="-|>,head_length=5,head_width=3.5",
+                color=colors["secondary"],
+                linewidth=1.8,
+                shrinkA=28,
+                shrinkB=28,
+                zorder=2,
+            )
+            ax.add_patch(arr)
+
+        for i, (st, (nx, ny)) in enumerate(zip(steps, coords)):
+            c = palette[i % len(palette)]
+            box = FancyBboxPatch(
+                (nx - node_w / 2, ny - node_h / 2), node_w, node_h,
+                boxstyle="round,pad=0.3,rounding_size=2.2",
+                linewidth=1.4, edgecolor=c, facecolor=colors["surface"], zorder=5,
+            )
+            ax.add_patch(box)
+            # Top color bar inside node
+            bar = FancyBboxPatch(
+                (nx - node_w / 2 + 0.5, ny + node_h / 2 - 2.6), node_w - 1.0, 2.2,
+                boxstyle="round,pad=0.1,rounding_size=1.0",
+                linewidth=0, facecolor=c, zorder=6,
+            )
+            ax.add_patch(bar)
+            st_title = st if isinstance(st, str) else st.get("title", "")
+            st_desc = "" if isinstance(st, str) else st.get("desc", "")
+            if st_desc:
+                ax.text(nx, ny + 1.8, _wrap_cjk(st_title, 9), ha="center", va="center", fontsize=9.8, fontweight="bold", color=c, zorder=7)
+                ax.text(nx, ny - 3.6, _wrap_cjk(st_desc, 11), ha="center", va="center", fontsize=8.0, color=colors["textSecondary"], zorder=7)
+            else:
+                ax.text(nx, ny - 0.5, _wrap_cjk(st_title, 9), ha="center", va="center", fontsize=10.0, fontweight="bold", color=colors["textPrimary"], zorder=7)
+
+    elif diagram_type == "matrix":
+        rows = [str(r) for r in spec.get("rows", [])]
+        cols = [str(c) for c in spec.get("columns", [])]
+        cells = spec.get("cells", [])
+        if not rows or not cols:
+            raise ValueError("matrix diagram requires spec.rows and spec.columns")
+
+        left_x = 4.0
+        row_hdr_w = 18.0
+        grid_x = left_x + row_hdr_w + 1.5
+        grid_w = 96.0 - grid_x
+        col_w = grid_w / len(cols)
+        col_hdr_h = 10.0
+        grid_top = content_top - col_hdr_h - 1.5
+        grid_h = grid_top - 6.0
+        row_h = grid_h / len(rows)
+
+        # Column headers
+        for ci, col_name in enumerate(cols):
+            cx = grid_x + ci * col_w
+            c = palette[ci % len(palette)]
+            hdr = FancyBboxPatch(
+                (cx + 0.5, grid_top + 1.2), col_w - 1.0, col_hdr_h - 0.6,
+                boxstyle="round,pad=0.2,rounding_size=1.5",
+                linewidth=0, facecolor=c,
+            )
+            ax.add_patch(hdr)
+            fg = pick_contrast_color(c, colors["textOnDark"], colors["textPrimary"])
+            ax.text(cx + col_w / 2, grid_top + 1.2 + (col_hdr_h - 0.6) / 2, _wrap_cjk(col_name, max(6.0, col_w * 0.42)), ha="center", va="center", fontsize=9.5, fontweight="bold", color=fg)
+
+        # Rows & cells
+        for ri, row_name in enumerate(rows):
+            ry = grid_top - (ri + 1) * row_h
+            rhdr = FancyBboxPatch(
+                (left_x, ry + 0.6), row_hdr_w, row_h - 1.2,
+                boxstyle="round,pad=0.2,rounding_size=1.5",
+                linewidth=1.0, edgecolor=colors["border"], facecolor=colors["surfaceAlt"],
+            )
+            ax.add_patch(rhdr)
+            ax.text(left_x + row_hdr_w / 2, ry + row_h / 2, _wrap_cjk(row_name, 8), ha="center", va="center", fontsize=9.5, fontweight="bold", color=colors["primary"])
+
+            row_vals = cells[ri] if ri < len(cells) else []
+            for ci in range(len(cols)):
+                cx = grid_x + ci * col_w
+                val = str(row_vals[ci]) if ci < len(row_vals) else "—"
+                cell_bg = colors["surface"] if ri % 2 == 0 else colors["surfaceAlt"]
+                box = FancyBboxPatch(
+                    (cx + 0.5, ry + 0.6), col_w - 1.0, row_h - 1.2,
+                    boxstyle="round,pad=0.2,rounding_size=1.2",
+                    linewidth=0.9, edgecolor=colors["border"], facecolor=cell_bg,
+                )
+                ax.add_patch(box)
+                txt_color = colors["success"] if val.startswith(("✓", "高", "强")) else colors["textPrimary"]
+                ax.text(cx + col_w / 2, ry + row_h / 2, _wrap_cjk(val, max(6.0, col_w * 0.42)), ha="center", va="center", fontsize=9.0, fontweight="bold" if txt_color != colors["textPrimary"] else "normal", color=txt_color)
+
+    elif diagram_type == "tree":
+        raw_root = spec.get("root")
+        if not raw_root:
+            raise ValueError("tree diagram requires spec.root")
+        root = _normalize_tree_node(raw_root)
+
+        # Compute depth and assign (x, y) positions bottom-up for leaf spans
+        levels: dict[int, list[dict[str, Any]]] = {}
+
+        def _measure(node: dict[str, Any], depth: int) -> int:
+            node["_depth"] = depth
+            levels.setdefault(depth, []).append(node)
+            if not node["children"]:
+                node["_leaves"] = 1
+                return 1
+            total = sum(_measure(ch, depth + 1) for ch in node["children"])
+            node["_leaves"] = total
+            return total
+
+        total_leaves = _measure(root, 0)
+        max_depth = max(levels.keys()) if levels else 0
+        usable_h = content_top - 10
+        row_step = usable_h / max(1, max_depth + 1)
+
+        def _assign_pos(node: dict[str, Any], x_start: float, x_end: float) -> None:
+            node["_x"] = (x_start + x_end) / 2
+            node["_y"] = content_top - (node["_depth"] + 0.5) * row_step
+            if node["children"]:
+                cur = x_start
+                span = x_end - x_start
+                for ch in node["children"]:
+                    w_ch = span * (ch["_leaves"] / node["_leaves"])
+                    _assign_pos(ch, cur, cur + w_ch)
+                    cur += w_ch
+
+        _assign_pos(root, 4.0, 96.0)
+        node_h = min(13.0, row_step * 0.58)
+        base_w = min(22.0, 86.0 / max(1, total_leaves) - 2.0)
+
+        def _draw_edges(node: dict[str, Any]) -> None:
+            px, py = node["_x"], node["_y"] - node_h / 2
+            for ch in node["children"]:
+                cx_c, cy_c = ch["_x"], ch["_y"] + node_h / 2
+                mid_y = (py + cy_c) / 2
+                ax.plot([px, px, cx_c, cx_c], [py, mid_y, mid_y, cy_c], color=colors["border"], linewidth=1.6, zorder=1)
+                _draw_edges(ch)
+
+        def _draw_nodes(node: dict[str, Any]) -> None:
+            depth = node["_depth"]
+            c = palette[depth % len(palette)]
+            nw = max(13.0, base_w * (1.25 if depth == 0 else 1.0))
+            nx = node["_x"] - nw / 2
+            ny = node["_y"] - node_h / 2
+            is_root = depth == 0
+            bg = c if is_root else colors["surface"]
+            fg = pick_contrast_color(c, colors["textOnDark"], colors["textPrimary"]) if is_root else colors["textPrimary"]
+            patch = FancyBboxPatch(
+                (nx, ny), nw, node_h,
+                boxstyle="round,pad=0.2,rounding_size=1.8",
+                linewidth=1.4, edgecolor=c, facecolor=bg, zorder=3,
+            )
+            ax.add_patch(patch)
+            max_u = max(5.5, nw * 0.42)
+            if node["sub"] and not is_root:
+                ax.text(node["_x"], node["_y"] + node_h * 0.16, _wrap_cjk(node["label"], max_u), ha="center", va="center", fontsize=9.2, fontweight="bold", color=c, zorder=4)
+                ax.text(node["_x"], node["_y"] - node_h * 0.22, _wrap_cjk(node["sub"], max_u + 1.5), ha="center", va="center", fontsize=7.8, color=colors["textSecondary"], zorder=4)
+            else:
+                ax.text(node["_x"], node["_y"], _wrap_cjk(node["label"], max_u), ha="center", va="center", fontsize=10.0 if is_root else 9.2, fontweight="bold", color=fg, zorder=4)
+            for ch in node["children"]:
+                _draw_nodes(ch)
+
+        _draw_edges(root)
+        _draw_nodes(root)
+
     else:
-        raise ValueError(f"Unsupported diagram_type '{diagram_type}'. Supported: architecture, flowchart, quadrant, funnel")
+        valid = ", ".join(ALL_DIAGRAM_TYPES)
+        raise ValueError(f"Unsupported diagram_type '{diagram_type}'. Supported: {valid}")
 
     plt.tight_layout(pad=0.3)
     out = Path(output_path)

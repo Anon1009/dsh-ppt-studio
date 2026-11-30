@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { resolveToolPath, resolveWorkingDirectory } from '../shared/path-resolve.js'
-import { runPythonCli } from '../shared/python-runner.js'
+import { runPythonCli, type PythonDepLevel } from '../shared/python-runner.js'
 import { THEME_IDS, type ThemeId } from '../shared/themes.js'
 
 export interface Config {
@@ -10,6 +10,7 @@ export interface Config {
   defaultDpi: number
   pythonExecutable: string
   autoInstallPythonDeps: boolean
+  pipIndexUrl: string
 }
 
 export const Config: z<Partial<Config>, Config> = z.object({
@@ -20,19 +21,35 @@ export const Config: z<Partial<Config>, Config> = z.object({
     z.const('academic-emerald'),
     z.const('editorial-terracotta'),
     z.const('morandi-slate'),
+    z.const('warm-storybook'),
+    z.const('ink-ricepaper'),
   ]).default('executive-navy').description('Default PPT Studio theme ID for generated charts and diagrams.'),
   defaultDpi: z.natural().min(72).max(600).default(300).description('Default raster DPI for generated visual assets.'),
   pythonExecutable: z.string().default('auto').description('Python executable path, or "auto" to auto-detect .venv / cache venv / PATH.'),
   autoInstallPythonDeps: z.boolean().default(true).description('Automatically create an isolated cache venv with python-pptx/matplotlib/Pillow on first run if missing.'),
+  pipIndexUrl: z.string().default('').description('Optional custom PyPI mirror URL (or set DSH_PPT_PIP_INDEX_URL).'),
 })
 
 export const name = 'ppt-studio-visuals'
 export const inject = ['tools'] as const
 
-interface VisualOutput {
+const NATIVE_CHART_TYPES = new Set(['bar', 'horizontal_bar', 'line', 'area', 'donut'])
+
+interface ChartOutput {
   outputPath: string
-  chartType?: string
-  diagramType?: string
+  chartType: string
+  theme: string
+  dpi: number
+  requestedMode: string
+  actualMode: string
+  fallbackUsed: boolean
+  fallbackReason: string | null
+  insertedInto: { pptxPath: string; slideIndex: number } | null
+}
+
+interface DiagramOutput {
+  outputPath: string
+  diagramType: string
   theme: string
   dpi: number
   insertedInto: { pptxPath: string; slideIndex: number } | null
@@ -41,7 +58,7 @@ interface VisualOutput {
 const INSERT_INTO_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  description: 'Optional target .pptx file and slide coordinates to embed the generated visual directly.',
+  description: 'Optional target .pptx file and slide coordinates to embed the generated visual directly (required for mode="native").',
   properties: {
     pptxPath: { type: 'string', required: true },
     slideIndex: { type: 'integer', description: '1-based slide index; defaults to last slide.' },
@@ -57,18 +74,28 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
   const defaultDpi = config.defaultDpi ?? 300
   const pythonExecutable = config.pythonExecutable ?? 'auto'
   const autoInstallPythonDeps = config.autoInstallPythonDeps ?? true
+  const pipIndexUrl = config.pipIndexUrl || undefined
+  const themeHint = `Built-in IDs: ${THEME_IDS.join(', ')}; or any custom extracted theme ID.`
 
   ctx.tools.register(defineTool({
     name: 'ppt_generate_chart',
-    description: 'Generate a high-DPI, boardroom-styled statistical chart PNG (bar, horizontal_bar, line, area, donut, radar, waterfall, combo) synced to a PPT Studio theme, with optional direct insertion into a .pptx slide.',
+    description: 'Generate a theme-synced statistical chart (bar, horizontal_bar, line, area, donut, radar, waterfall, combo) either as a 300-DPI PNG ("image") or as a native PowerPoint/WPS editable chart ("native", with graceful fallback to 300-DPI PNG for radar/waterfall/combo).',
     timeoutMs: 45_000,
     parameters: {
-      outputPath: { type: 'string', required: true, description: 'Output PNG image path.' },
+      outputPath: {
+        type: 'string',
+        description: 'Output PNG image path (required when mode="image" or when native mode falls back to PNG).',
+      },
       chartType: {
         type: 'string',
         required: true,
         enum: ['bar', 'horizontal_bar', 'line', 'area', 'donut', 'radar', 'waterfall', 'combo'],
         description: 'Chart type.',
+      },
+      mode: {
+        type: 'string',
+        enum: ['image', 'native'],
+        description: '"image" (default, 300 DPI Matplotlib PNG) or "native" (PowerPoint/WPS editable chart for bar/horizontal_bar/line/area/donut when insertInto is set; gracefully degrades to PNG otherwise).',
       },
       categories: {
         type: 'array',
@@ -91,7 +118,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
         },
         description: 'Data series list.',
       },
-      theme: { type: 'string', enum: THEME_IDS, description: 'Theme ID for color palette and typography.' },
+      theme: { type: 'string', description: `Theme ID for color palette and typography. ${themeHint}` },
       title: { type: 'string', description: 'Chart title.' },
       subtitle: { type: 'string', description: 'Chart subtitle / takeaway.' },
       unit: { type: 'string', description: 'Optional unit label shown top-right.' },
@@ -110,6 +137,10 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
           chartType: { type: 'string', required: true },
           theme: { type: 'string', required: true },
           dpi: { type: 'integer', required: true },
+          requestedMode: { type: 'string', required: true },
+          actualMode: { type: 'string', required: true },
+          fallbackUsed: { type: 'boolean', required: true },
+          fallbackReason: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
           insertedInto: {
             oneOf: [
               { type: 'null' },
@@ -127,20 +158,32 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
         },
       },
       render: (_args, v) => {
+        if (v.actualMode === 'native' && v.insertedInto) {
+          return [{
+            type: 'text',
+            text: `已在 ${v.insertedInto.pptxPath} 第 ${v.insertedInto.slideIndex} 页写入原生可编辑 ${v.chartType} 图表（主题 ${v.theme}）`,
+          }]
+        }
         const extra = v.insertedInto ? `，并已嵌入 ${v.insertedInto.pptxPath} 第 ${v.insertedInto.slideIndex} 页` : ''
-        return [{ type: 'text', text: `已生成 ${v.dpi} DPI ${v.chartType} 图表（主题 ${v.theme}）: ${v.outputPath}${extra}` }]
+        const fb = v.fallbackUsed && v.fallbackReason ? `\n说明: ${v.fallbackReason}` : ''
+        return [{ type: 'text', text: `已生成 ${v.dpi} DPI ${v.chartType} 图表（主题 ${v.theme}）: ${v.outputPath}${extra}${fb}` }]
       },
     },
     isConcurrencySafe: () => false,
     async execute(args, exec) {
       const cwd = await resolveWorkingDirectory(ctx, exec)
-      const resolvedOut = resolveToolPath(cwd, args.outputPath)
+      const resolvedOut = args.outputPath ? resolveToolPath(cwd, args.outputPath) : undefined
       const insertInto = args.insertInto
         ? { ...args.insertInto, pptxPath: resolveToolPath(cwd, args.insertInto.pptxPath) }
         : undefined
-      const res = await runPythonCli<VisualOutput>('generate_chart', {
+      const requestedMode = args.mode ?? 'image'
+      const willBeNative = requestedMode === 'native' && NATIVE_CHART_TYPES.has(args.chartType) && Boolean(insertInto?.pptxPath)
+      const depLevel: PythonDepLevel = willBeNative ? 'core' : 'visuals'
+
+      const res = await runPythonCli<ChartOutput>('generate_chart', {
         outputPath: resolvedOut,
         chartType: args.chartType,
+        mode: requestedMode,
         categories: args.categories,
         series: args.series,
         theme: args.theme ?? defaultTheme,
@@ -155,6 +198,8 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
       }, {
         pythonExecutable,
         autoInstallPythonDeps,
+        pipIndexUrl,
+        depLevel,
         cwd,
         signal: exec.signal,
       })
@@ -163,35 +208,39 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
         chartType: res.chartType ?? args.chartType,
         theme: res.theme,
         dpi: res.dpi,
+        requestedMode: res.requestedMode ?? requestedMode,
+        actualMode: res.actualMode ?? 'image',
+        fallbackUsed: Boolean(res.fallbackUsed),
+        fallbackReason: res.fallbackReason ?? null,
         insertedInto: res.insertedInto ?? null,
       }
     },
     presentCall: args => ({
       card: 'generic',
-      title: `Generate ${args.chartType} chart → ${args.outputPath}`,
+      title: `Generate ${args.mode === 'native' ? 'native ' : ''}${args.chartType} chart → ${args.outputPath ?? args.insertInto?.pptxPath ?? ''}`,
       kind: 'edit',
-      locations: [{ path: args.outputPath }],
+      locations: [{ path: args.outputPath ?? args.insertInto?.pptxPath ?? '' }],
     }),
   }))
 
   ctx.tools.register(defineTool({
     name: 'ppt_generate_diagram',
-    description: 'Generate a clean high-DPI structured visual diagram PNG (architecture, flowchart, quadrant, funnel) synced to a PPT Studio theme, with optional direct insertion into a .pptx slide.',
+    description: 'Generate a clean high-DPI structured visual diagram PNG (8 types: architecture, flowchart, quadrant, funnel, roadmap, cycle, matrix, tree) synced to a PPT Studio theme, with optional direct insertion into a .pptx slide.',
     timeoutMs: 45_000,
     parameters: {
       outputPath: { type: 'string', required: true, description: 'Output PNG image path.' },
       diagramType: {
         type: 'string',
         required: true,
-        enum: ['architecture', 'flowchart', 'quadrant', 'funnel'],
-        description: 'Structured diagram type.',
+        enum: ['architecture', 'flowchart', 'quadrant', 'funnel', 'roadmap', 'cycle', 'matrix', 'tree'],
+        description: 'Structured diagram type (8 supported types).',
       },
       spec: {
         type: 'json',
         required: true,
-        description: 'Diagram payload: architecture={layers:[{name,nodes}]}, flowchart={steps:[{title,desc}]}, quadrant={xAxis,yAxis,quadrants[],items:[{label,x,y}]}, funnel={stages:[{label,value,rate}]}.',
+        description: 'Diagram payload: architecture={layers}, flowchart={steps}, quadrant={xAxis,yAxis,quadrants,items}, funnel={stages}, roadmap={phases:[{period,name,milestones}]}, cycle={centerLabel,steps}, matrix={rows,columns,cells}, tree={root:{label,children}}.',
       },
-      theme: { type: 'string', enum: THEME_IDS, description: 'Theme ID for color palette.' },
+      theme: { type: 'string', description: `Theme ID for color palette. ${themeHint}` },
       title: { type: 'string', description: 'Optional diagram heading.' },
       dpi: { type: 'integer', description: 'Output DPI (default 300).' },
       transparent: { type: 'boolean', description: 'Render with transparent background (default false).' },
@@ -236,7 +285,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
       const insertInto = args.insertInto
         ? { ...args.insertInto, pptxPath: resolveToolPath(cwd, args.insertInto.pptxPath) }
         : undefined
-      const res = await runPythonCli<VisualOutput>('generate_diagram', {
+      const res = await runPythonCli<DiagramOutput>('generate_diagram', {
         outputPath: resolvedOut,
         diagramType: args.diagramType,
         spec: args.spec,
@@ -250,6 +299,8 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
       }, {
         pythonExecutable,
         autoInstallPythonDeps,
+        pipIndexUrl,
+        depLevel: 'visuals',
         cwd,
         signal: exec.signal,
       })

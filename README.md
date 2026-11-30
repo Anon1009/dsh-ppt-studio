@@ -1,10 +1,10 @@
 <div align="center">
   <img src="./icon.svg" alt="dsh-ppt-studio" width="72" height="72" />
   <h1>dsh-ppt-studio</h1>
-  <p><strong>DeepSeek Harness (<code>dsh</code>) 一站式 PPT 创作与美化插件包</strong></p>
-  <p>设计规范 Skill · 6 套主题色板 · 0–100 审美体检 · 一键非破坏式美化 · 300 DPI 图表与图示生成</p>
+  <p><strong>DeepSeek Harness (<code>dsh</code>) 一站式 PPT 创作、重构与小学语文课堂课件插件包</strong></p>
+  <p>中文零乱码底座 · 8 套主题与模板克隆 · 12 种通用版式 + 6 种小学语文版式 · 原生可编辑图表与 8 类图示 · 0–100 审美/课堂体检 · LibreOffice 拼图预览</p>
   <p>
-    <a href="https://github.com/Anon1009/dsh-ppt-studio/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-2563EB?style=flat-square" alt="Release v0.1.0" /></a>
+    <a href="https://github.com/Anon1009/dsh-ppt-studio/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-2563EB?style=flat-square" alt="Release v1.0.0" /></a>
     <img src="https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.1.0--alpha-0F172A?style=flat-square" alt="DeepSeek Harness" />
     <img src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square" alt="License MIT" />
   </p>
@@ -13,89 +13,114 @@
 
 ---
 
-## 为什么做这个插件？
+## 视觉效果一览（LibreOffice Headless 真实渲染）
 
-让 AI 直接写 `.pptx` 时，常见的问题是**文字墙堆砌、字号混乱、对比度不达标、元素越界重叠、配图风格割裂**。
+### 一键美化前后对比（`ppt_audit` + `ppt_beautify`）
+![Before and After Beautification](./docs/images/beautify-before-after.png)
 
-**`dsh-ppt-studio`** 通过 `cordis.patch.yml` 为 DeepSeek Harness 注入完整的演示文稿设计工作流，涵盖三个可独立开关与配置的子插件：
+### 小学语文 35 分钟课堂版（`warm-storybook` 暖阳绘本风）
+| 矢量田字格 + 拼音 + 楷体范字 + 易错笔画红标 | 宽行距课文精读 + 关键词高亮 + 气泡批注 |
+| :---: | :---: |
+| ![小学语文田字格识字页](./docs/images/classroom-hanzi-tianzige.png) | ![小学语文课文精读页](./docs/images/classroom-reading-passage.png) |
+
+### 多版式整稿一键建稿拼图预览（`ppt_build_deck` + `ppt_render_preview`）
+![Multi-Layout Deck Contact Sheet](./docs/images/deck-contact-sheet.png)
+
+---
+
+## 四大可独立开关子插件
+
+**`dsh-ppt-studio`** 通过 `cordis.patch.yml` 挂载 4 个模块化子插件，用户可在 DeepSeek Harness 面板中按需单独启用、禁用或配置：
 
 | 子插件 | 注册能力 | 核心作用 |
 | :--- | :--- | :--- |
-| **`dsh-ppt-studio/design-skill`** | Skill: `ppt-design-mastery`<br/>Tools: `ppt_list_themes`, `ppt_get_theme` | 注入 16:9 安全网格、4 级字号阶梯、60-30-10 配色与 WCAG 对比度规范，提供 6 套策划级主题色板 |
-| **`dsh-ppt-studio/beautifier`** | Tools: `ppt_audit`, `ppt_beautify`, `ppt_apply_layout` | 对现有 `.pptx` 进行 0–100 分审美诊断、一键非破坏式美化（输出对比评分），以及生成 6 种像素对齐的 16:9 版式 |
-| **`dsh-ppt-studio/visuals`** | Tools: `ppt_generate_chart`, `ppt_generate_diagram` | 生成 300 DPI 统计图表（8 类）与同色系结构化图示（4 类），支持通过 `insertInto` 一步嵌入 `.pptx` 指定页面 |
+| **`dsh-ppt-studio/design-skill`** | Skill: `ppt-design-mastery`<br/>Tools: `ppt_list_themes`, `ppt_get_theme`, `ppt_extract_theme` | 注入 16:9 栅格、4 级字号与 60-30-10 配色规范；内置 8 套主题并支持从企业/学校现有 `.pptx`/`.potx` 克隆自定义主题并缓存复用 |
+| **`dsh-ppt-studio/beautifier`** | Tools: `ppt_inspect`, `ppt_audit`, `ppt_beautify`, `ppt_apply_layout`, `ppt_build_deck`, `ppt_redesign_slide`, `ppt_render_preview` | 结构化读稿、Blueprint JSON 一键全稿建稿、12 种通用 16:9 版式、旧稿文字墙重构（保护原图/图表）、4:3→16:9 无畸变迁移、`GroupShape` 递归安全处理、0–100 审美/小学语文双模式体检及 LibreOffice 拼图预览 |
+| **`dsh-ppt-studio/visuals`** | Tools: `ppt_generate_chart`, `ppt_generate_diagram` | 8 类统计图表（`bar`/`horizontal_bar`/`line`/`area`/`donut` 支持 `mode: "native"` 写入 PowerPoint/WPS 原生可编辑图表，受限类型优雅降级 300 DPI 位图）+ 8 类结构化图示 |
+| **`dsh-ppt-studio/classroom`** | Skill: `primary-chinese-courseware`<br/>Tools: `ppt_plan_chinese_lesson`, `ppt_apply_classroom_layout` | **小学语文 35 分钟课堂专属套件**：内置低/中/高三档年级切换（1–2 / 3–4 / 5–6 年级），5 环节黄金节奏，6 种语文课堂版式（含矢量田字格、成对问答页），严禁 AI 味与成人官话黑话 |
 
 ---
 
 ## 快速安装
 
-> 仓库已包含预编译的 `lib/` 产物，**无需额外构建步骤**，可直接通过 DeepSeek Harness 安装。
+> 仓库已提交预编译的 `lib/` 产物，兼容 `pnpm 11` **免构建直接安装**。
 
 ### 方式一：CLI 一键安装（推荐）
 
 ```bash
-# 安装最新 main 分支
-dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio
+# 安装 v1.0.0 稳定版
+dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio#v1.0.0
 
-# 或锁定 v0.1.0 版本
-dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio#v0.1.0
+# 或安装最新 main 分支
+dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio
 ```
 
 ### 方式二：在 DSH Web 界面安装
 
 1. 打开 DeepSeek Harness Web 侧边栏 **Plugins → Add plugin**。
-2. 填入仓库地址：`https://github.com/Anon1009/dsh-ppt-studio`（或本地 `.tgz` 安装包路径）。
-3. 在插件列表中按需启用 / 配置 `design-skill`、`beautifier`、`visuals`。
+2. 填入仓库地址：`https://github.com/Anon1009/dsh-ppt-studio`（或从 [Releases](https://github.com/Anon1009/dsh-ppt-studio/releases) 下载 `.tgz` 离线安装）。
+3. 在插件列表中按需启用/配置 `design-skill`、`beautifier`、`visuals`、`classroom`。
 
-### 运行环境说明（Python 依赖自动引导）
+### Python 依赖分层与国内镜像加速
 
-- 本机仅需安装 **Python 3.10+**（或 `uv`）。
-- 首次调用 `ppt_*` 工具时，插件会自动在用户缓存目录（`$DSH_HOME/cache/dsh-ppt-studio/venv` 或 `~/.cache/dsh-ppt-studio/venv`）初始化独立虚拟环境并安装 `python-pptx`、`matplotlib`、`Pillow`，无需手工配置。
-- 如处于受限/离线环境，可提前执行 `npx dsh-ppt-studio-setup` 或手动 `pip install -r python/requirements.txt`，也可在插件设置中关闭 `autoInstallPythonDeps` 并指定本地 `pythonExecutable`。
+- **按需分层**：
+  - `core` 级（`python/requirements-core.txt`：`python-pptx` + `Pillow`）：满足读稿、建稿、美化、重构、模板克隆、原生图表、小学语文课件与拼图预览全部核心功能，无需下载 Matplotlib。
+  - `visuals` 级（`python/requirements-visuals.txt`：追加 `matplotlib`）：仅在生成 300 DPI 位图图表与 8 类结构化图示时按需安装。
+- **国内镜像加速**：可在插件配置中设置 `pipIndexUrl` 或配置环境变量 `DSH_PPT_PIP_INDEX_URL`（如 `https://pypi.tuna.tsinghua.edu.cn/simple`）。
+- **手动预初始化**：
+  ```bash
+  npx dsh-ppt-studio-setup --level core
+  npx dsh-ppt-studio-setup --level visuals --index-url https://pypi.tuna.tsinghua.edu.cn/simple
+  ```
+- **可选 LibreOffice 看图预览**：安装 LibreOffice 与 Poppler（`pdftoppm`）后，`ppt_render_preview` 自动渲染逐页 PNG 与 `contact-sheet.png`；未安装时会优雅降级并返回分平台安装指引，不影响 PPT 生成。
 
 ---
 
-## 内置能力一览
+## 核心能力全景
 
-### 6 套策划级设计主题
+### 1. 底层中文引擎（`python/fonts.py`）
+- 跨平台自动探测中文字体及**楷体**回退链（macOS `PingFang SC`/`Kaiti SC`、Windows `Microsoft YaHei`/`KaiTi`、Linux `Noto Sans CJK SC`/`AR PL UKai CN`/`WenQuanYi Zen Hei`），Matplotlib 与 `python-pptx`（含 OOXML `a:ea` 节点）共用，杜绝中文方块乱码。
+- CJK/ASCII 混合视觉宽度折行估算与 `fit_font_size` 自动防溢出缩字。
+
+### 2. 8 套内置主题 + 模板克隆（`ppt_extract_theme`）
 
 | 主题 ID | 视觉风格 | 适用场景 |
 | :--- | :--- | :--- |
 | `executive-navy` | 深海蓝 + 琥珀金 | 商业汇报、高管述职、战略规划 |
-| `minimal-ivory` | 象牙白 + 炭黑极简 | 产品发布、设计评审、极简风演讲 |
+| `minimal-ivory` | 象牙白 + 炭黑极简 | 产品发布、设计评审、咨询顾问报告 |
 | `tech-obsidian` | 曜石黑 + 霓虹青紫 | 技术架构、AI/云原生发布、开发者分享 |
 | `academic-emerald` | 祖母绿 + 暖灰学术 | 论文答辩、科研报告、数据分析 |
 | `editorial-terracotta` | 陶土橙 + 米白杂志感 | 品牌故事、市场洞察、创意提案 |
-| `morandi-slate` | 莫兰迪灰蓝 | 咨询报告、项目复盘、通用商务 |
+| `morandi-slate` | 莫兰迪灰蓝 | 财务分析、运营周报、SOP 规范 |
+| `warm-storybook` | **暖阳绘本风（教室护眼）** | 小学语文故事课、童话绘本、趣味识字课堂 |
+| `ink-ricepaper` | **水墨宣纸风（教室护眼）** | 小学语文古诗赏析、寓言成语、经典诵读课堂 |
 
-### 版式与配图支持
-
-- **6 种 16:9 版式原型（`ppt_apply_layout`）**：`cover`（封面）、`section_divider`（章节过渡）、`kpi_cards`（指标卡片）、`two_column_comparison`（双栏对比）、`timeline_steps`（时间轴/步骤）、`chart_with_insights`（左图右洞察）。
-- **8 类 300 DPI 统计图表（`ppt_generate_chart`）**：`bar`、`horizontal_bar`、`line`、`area`、`donut`、`radar`、`waterfall`、`combo`，自动同步主题色板并去除多余边框与图例噪音。
-- **4 类结构化图示（`ppt_generate_diagram`）**：`architecture`（分层架构图）、`flowchart`（流程图）、`quadrant`（四象限图）、`funnel`（转化漏斗图）。
+### 3. 版式与视觉资产（18 种版式 + 8 类图表 + 8 类图示）
+- **12 种通用 16:9 版式（`ppt_apply_layout` / `ppt_build_deck`）**：`cover`、`section_divider`、`agenda`、`kpi_cards`、`bento_grid`、`two_column_comparison`、`timeline_steps`、`chart_with_insights`、`styled_table`、`quote_highlight`、`takeaways`、`closing`。
+- **6 种小学语文专属 16:9 版式（`ppt_apply_classroom_layout` / `ppt_build_deck`）**：`story_opener`（看图趣导入）、`hanzi_tianzige`（矢量田字格+拼音+楷体范字+易错笔画红标）、`reading_passage`（宽行距课文精读+关键词高亮+气泡批注）、`poem_appreciation`（古诗/儿歌赏析）、`classroom_quiz`（自动成对生成“提问页 + 揭晓答案页”）、`lesson_wrapup`（课堂小结与课后小任务）。
+- **8 类统计图表（`ppt_generate_chart`）**：`bar`、`horizontal_bar`、`line`、`area`、`donut`（支持 `mode: "native"` 原生可编辑图表）以及 `radar`、`waterfall`、`combo`（300 DPI 高清 PNG）。
+- **8 类结构化图示（`ppt_generate_diagram`）**：`architecture`、`flowchart`、`quadrant`、`funnel`、`roadmap`、`cycle`、`matrix`、`tree`。
 
 ---
 
 ## 使用示例
 
-安装并启用插件后，直接在 DeepSeek Harness 中对 Agent 下达自然语言指令即可：
-
-- **美化现有 PPT**：
-  > 「先用 `ppt_audit` 诊断一下 `deck.pptx` 的排版问题，再用 `tech-obsidian` 主题帮我美化并输出前后评分对比。」
-- **从零制作高颜值汇报**：
-  > 「按 `executive-navy` 主题做一份 6 页的 Q3 产品复盘 PPT，包含封面、核心 KPI 卡片页、各渠道增速瀑布图页和未来规划时间轴页。」
-- **生成配图并嵌入指定页**：
-  > 「画一张同色系的系统分层架构图，直接嵌入到 `proposal.pptx` 的第 3 页右侧。」
+- **整套汇报一键建稿 + 拼图验收**：
+  > 「按 `executive-navy` 主题用 `ppt_build_deck` 一次生成 6 页季度复盘 PPT（包含原生柱状图与路线图），并用 `ppt_render_preview` 渲染拼图让我检查。」
+- **克隆公司模板 + 重构旧稿**：
+  > 「先用 `ppt_extract_theme` 提取 `company-template.potx` 的配色和字体，再用 `ppt_beautify` 把旧的 4:3 `report.pptx` 迁移为 16:9，把第 3 页文字墙用 `ppt_redesign_slide` 重构成 `bento_grid`。」
+- **小学语文 35 分钟课件全链路**：
+  > 「帮我按二年级（`gradeBand: "lower"`）备一节 35 分钟的《找春天》语文课件：用 `ppt_plan_chinese_lesson` 规划 5 个环节，田字格重点讲“春”“芽”，全程大白话不能有 AI 味，再用 `ppt_build_deck` 生成课件并通过 `primary_chinese` 专项体检。」
 
 ---
 
 ## 本地开发与测试
 
 ```bash
-npm install
+npm ci
 npm run build
-python3 -m venv .venv && .venv/bin/pip install -r python/requirements.txt
-npm run test:python
+python3 -m venv .venv && .venv/bin/pip install -r python/requirements-visuals.txt
+.venv/bin/python -m unittest discover -s tests/python -p 'test_*.py' -v
 npm run test:node
 ```
 

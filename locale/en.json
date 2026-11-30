@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "PPT Studio",
-    "description": "Design-system skills, 6 curated theme palettes, PPTX layout auditing & auto-beautification, and high-DPI chart/diagram generation for DeepSeek Harness.",
+    "description": "4 modular sub-plugins for DeepSeek Harness: design-system skills & 8 themes + template theme extraction, PPTX inspection/blueprint deck building/slide redesign/0–100 audit & beautification, native editable charts & 8 diagram types, LibreOffice visual preview, and a 35-minute Primary Chinese Classroom courseware suite.",
     "detail": "docs/DETAIL.md"
   }
 }

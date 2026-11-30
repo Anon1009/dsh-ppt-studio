@@ -257,6 +257,92 @@
         "cardRadiusRatio": 0.03,
         "accentBarHeightIn": 0.05
       }
+    },
+    {
+      "id": "warm-storybook",
+      "name": "暖阳绘本风 (Warm Storybook)",
+      "mode": "light",
+      "audience": "小学语文低中年级故事课、童话绘本、看图说话、趣味识字课堂",
+      "colors": {
+        "background": "#FFF9EE",
+        "coverBackground": "#9A3412",
+        "surface": "#FFFFFF",
+        "surfaceAlt": "#FEF0D8",
+        "primary": "#B45309",
+        "secondary": "#15803D",
+        "accent": "#EA580C",
+        "textPrimary": "#2D1E12",
+        "textSecondary": "#5E432D",
+        "textOnDark": "#FFF9EE",
+        "border": "#ECD4AE",
+        "success": "#15803D",
+        "warning": "#C2410C",
+        "danger": "#C81E1E",
+        "chartPalette": ["#B45309", "#15803D", "#EA580C", "#0284C7", "#9333EA", "#CA8A04"]
+      },
+      "typography": {
+        "headingFont": "Microsoft YaHei",
+        "bodyFont": "Microsoft YaHei",
+        "latinHeadingFont": "Aptos",
+        "latinBodyFont": "Aptos",
+        "coverTitlePt": 44,
+        "slideTitlePt": 32,
+        "sectionTitlePt": 24,
+        "bodyPt": 24,
+        "captionPt": 18
+      },
+      "layout": {
+        "marginLeftIn": 0.65,
+        "marginRightIn": 0.65,
+        "marginTopIn": 0.5,
+        "marginBottomIn": 0.5,
+        "gutterIn": 0.28,
+        "cardRadiusRatio": 0.06,
+        "accentBarHeightIn": 0.08
+      }
+    },
+    {
+      "id": "ink-ricepaper",
+      "name": "水墨宣纸风 (Ink Ricepaper)",
+      "mode": "light",
+      "audience": "小学语文古诗赏析、寓言成语、传统文化与经典朗读课堂",
+      "colors": {
+        "background": "#F7F3E9",
+        "coverBackground": "#1F2D27",
+        "surface": "#FDFBF7",
+        "surfaceAlt": "#EAE3D2",
+        "primary": "#26463B",
+        "secondary": "#3D6B59",
+        "accent": "#B83B2A",
+        "textPrimary": "#1C231F",
+        "textSecondary": "#49564F",
+        "textOnDark": "#F7F3E9",
+        "border": "#D5CCB8",
+        "success": "#2D6A4F",
+        "warning": "#B45309",
+        "danger": "#B83B2A",
+        "chartPalette": ["#26463B", "#B83B2A", "#3D6B59", "#8C5E3C", "#4A6FA5", "#6B705C"]
+      },
+      "typography": {
+        "headingFont": "Microsoft YaHei",
+        "bodyFont": "Microsoft YaHei",
+        "latinHeadingFont": "Georgia",
+        "latinBodyFont": "Calibri",
+        "coverTitlePt": 44,
+        "slideTitlePt": 32,
+        "sectionTitlePt": 24,
+        "bodyPt": 24,
+        "captionPt": 18
+      },
+      "layout": {
+        "marginLeftIn": 0.65,
+        "marginRightIn": 0.65,
+        "marginTopIn": 0.5,
+        "marginBottomIn": 0.5,
+        "gutterIn": 0.28,
+        "cardRadiusRatio": 0.04,
+        "accentBarHeightIn": 0.07
+      }
     }
   ]
 }

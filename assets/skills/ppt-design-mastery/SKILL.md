@@ -1,13 +1,13 @@
 ---
 name: ppt-design-mastery
-description: PPT visual design, layout grid, typography hierarchy, 60-30-10 color theory, chart styling, and beautification workflow using PPT Studio tools.
+description: PPT visual design, 16:9 grid geometry, typography hierarchy, 60-30-10 color theory, 12 universal layouts, 8 diagram types, native charts, template theme cloning, and visual verification workflow using PPT Studio v1.0 tools.
 ---
 
 # PPT Design & Beautification Mastery
 
-Use this skill whenever creating a new PowerPoint presentation (`.pptx`) or polishing/redesigning an existing deck so that every slide looks like it came from a top consulting or design studio rather than a plain text dump.
+Use this skill whenever creating a new PowerPoint presentation (`.pptx`) or inspecting/polishing/redesigning an existing deck so that every slide looks like it came from a top consulting or design studio rather than a plain text dump.
 
-If `office_render` is available (via the `office` skill), always render finished or beautified slides to images at the end to perform a visual check.
+Always finish with `ppt_audit` and `ppt_render_preview` (or `office_render` if available) to visually inspect rendered PNGs and `contact-sheet.png`.
 
 ## 1. Visual Design Principles (Non-Negotiable Rules)
 
@@ -16,13 +16,13 @@ If `office_render` is available (via the `office` skill), always render finished
 - Safe margins: `0.70 in` left/right, `0.55 in` top/bottom (content box width ≈ `11.93 in`, height ≈ `6.40 in`).
 - Consistent gutter between columns/cards: `0.25 in` to `0.30 in`.
 - Never place shapes or text boxes flush against slide edges or overlapping each other unintentionally.
-- Target **25%–40% whitespace** per slide. If a slide exceeds ~55% ink coverage, split it into two slides or convert prose into structured cards.
+- Target **25%–40% whitespace** per slide. If a slide exceeds ~55% ink coverage, split it or refactor with `ppt_redesign_slide`.
 
-### 1.2 Typography Hierarchy
-- Limit to **1–2 font families** per deck (e.g., `Microsoft YaHei` or `PingFang SC` for CJK + `Aptos` / `Inter` / `Segoe UI` for Latin).
+### 1.2 Typography Hierarchy & CJK Anti-Overflow
+- Limit to **1–2 font families** per deck (PPT Studio automatically resolves cross-platform CJK/Kaiti fallbacks and sets `a:ea` OOXML font faces via `fonts.py`).
 - Enforce a clear 4-tier size scale:
   1. **Cover Title**: `38–44 pt`, Bold
-  2. **Slide Title (Action Title)**: `24–28 pt`, Bold — always write an *insightful takeaway* (e.g., `"Q3 营收同比增长 34%，主要由企业版订阅驱动"`), never a generic label like `"市场分析"`.
+  2. **Slide Title (Action Title)**: `24–28 pt`, Bold — always write an *insightful takeaway*, never a generic label.
   3. **Card / Section Header**: `15–18 pt`, Bold
   4. **Body / Bullets**: `13–15 pt`, Regular (never drop body text below `11 pt`; reserve `10–11 pt` strictly for footers/captions/sources).
 - Line spacing: `1.20x–1.35x` for body paragraphs; `4–8 pt` paragraph space-after.
@@ -34,25 +34,26 @@ If `office_render` is available (via the `office` skill), always render finished
 - Never use raw `#000000` black text on pure `#FFFFFF` or garish `#FF0000` / `#0000FF` defaults.
 - Ensure text contrast ratio ≥ **4.5:1** against its immediate container/background.
 
-### 1.4 Anti-Slop Layout Transformations
-When beautifying or drafting content, replace boring patterns with high-craft equivalents:
-- **Wall of bullets** → **3-column or 4-column Cards** (`kpi_cards` or rounded surface cards with top/left accent stripe + bold keyword header + 2-line concise description).
-- **Before/After or Pros/Cons list** → **Two-Column Contrast Layout** (`two_column_comparison`).
-- **Sequential steps / Roadmap** → **Horizontal Timeline / Stepper** (`timeline_steps`) or **Flowchart Diagram** (`ppt_generate_diagram`).
-- **Numeric tables or dense stats** → **Chart + Key Insights Split** (`chart_with_insights` + `ppt_generate_chart` with direct data labels and zero chart-junk).
-- **Architecture / System explanations** → **Layered Architecture Diagram** (`ppt_generate_diagram` with `type: "architecture"`).
+### 1.4 12 Universal Layouts & 8 Diagram Archetypes
+Replace text walls with high-craft archetypes:
+- **Opening & Navigation**: `cover`, `agenda`, `section_divider`, `closing`
+- **Metrics & Capabilities**: `kpi_cards`, `bento_grid`, `styled_table`
+- **Comparison & Process**: `two_column_comparison`, `timeline_steps`
+- **Insights & Conclusions**: `chart_with_insights`, `quote_highlight`, `takeaways`
+- **Charts (`ppt_generate_chart`)**: `bar`, `horizontal_bar`, `line`, `area`, `donut` (supports `mode: "native"` for editable PowerPoint/WPS charts!), plus `radar`, `waterfall`, `combo` (300 DPI PNG with graceful fallback).
+- **Diagrams (`ppt_generate_diagram`)**: `architecture`, `flowchart`, `quadrant`, `funnel`, `roadmap`, `cycle`, `matrix`, `tree`.
 
-## 2. Recommended PPT Studio Workflow
+## 2. Recommended PPT Studio v1.0 Workflows
 
-### Scenario A: Beautify an Existing `.pptx`
-1. Call `ppt_audit` on the input `.pptx` to get the 0–100 design score and exact per-slide issues (overflows, overlaps, tiny fonts, low contrast, text walls, misalignment).
-2. Call `ppt_list_themes` and select an appropriate theme (`executive-navy`, `minimal-ivory`, `tech-obsidian`, `academic-emerald`, `editorial-terracotta`, `morandi-slate`), or call `ppt_get_theme` for exact tokens.
-3. Call `ppt_beautify` to normalize fonts, apply the unified color palette, fix low-contrast text, upgrade table styling, align nearby edges, and add clean header accents & slide numbers.
-4. For any slide flagged by `ppt_audit` as a "text wall" or "missing visuals", replace or supplement it using `ppt_generate_chart`, `ppt_generate_diagram`, or `ppt_apply_layout`.
-5. Run `ppt_audit` again to verify score improvement, and call `office_render` (if available) to visually inspect the rendered slides.
+### Scenario A: Build a Full Deck from Scratch (Fastest)
+1. Call `ppt_list_themes` (8 curated built-in themes + any custom themes extracted via `ppt_extract_theme`).
+2. Design a Blueprint JSON array combining varied layouts (`cover` → `agenda` → `kpi_cards` / `bento_grid` / `chart_with_insights` / `styled_table` / `timeline_steps` → `takeaways` → `closing`), including `section`, `durationMin`, `speakerNotes`, and inline `visual` charts/diagrams.
+3. Call `ppt_build_deck` once — it generates all slides, accurate page numbers, header breadcrumbs, visuals, notes, and runs `ppt_audit` automatically.
+4. Call `ppt_render_preview` to inspect `contact-sheet.png` and per-slide PNGs.
 
-### Scenario B: Create a New High-Craft `.pptx`
-1. Call `ppt_get_theme` for the target audience's theme.
-2. Plan a narrative arc where every slide title states the conclusion.
-3. Use `ppt_apply_layout` for structured pages (`cover`, `section_divider`, `kpi_cards`, `two_column_comparison`, `timeline_steps`, `chart_with_insights`) and `ppt_generate_chart` / `ppt_generate_diagram` for crisp 300-DPI visuals synced to the same theme.
-4. Finish with `ppt_audit` (target score ≥ 85) and `office_render` visual verification.
+### Scenario B: Inspect, Redesign & Beautify an Existing `.pptx`
+1. Call `ppt_inspect` to read structure, dimensions, text, visuals, and speaker notes, and `ppt_audit` for a 0–100 score.
+2. If matching a corporate/school template, call `ppt_extract_theme` on the `.pptx`/`.potx` first.
+3. Call `ppt_beautify` (enable `migrateToWidescreen: true` for legacy 4:3 decks; `GroupShape` children are safely styled recursively).
+4. For dense text-wall slides, call `ppt_redesign_slide` to refactor them into `bento_grid`, `kpi_cards`, `takeaways`, or `chart_with_insights` while protecting existing pictures and native charts.
+5. Verify with `ppt_audit` + `ppt_render_preview`.

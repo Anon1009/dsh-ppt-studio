@@ -8,20 +8,46 @@ import { getPackageRoot } from './themes.js'
 
 const execFileAsync = promisify(execFile)
 
+export type PythonDepLevel = 'core' | 'visuals'
+
 export interface PythonCallOptions {
   pythonExecutable?: string
   autoInstallPythonDeps?: boolean
+  depLevel?: PythonDepLevel
+  pipIndexUrl?: string
   cwd?: string
   signal?: AbortSignal
   timeoutMs?: number
 }
 
 const CLI_PATH = join(getPackageRoot(), 'python', 'cli.py')
-const REQUIREMENTS_PATH = join(getPackageRoot(), 'python', 'requirements.txt')
-const VERIFY_IMPORTS_CODE = 'import pptx, matplotlib, PIL'
+const REQUIREMENTS_CORE_PATH = join(getPackageRoot(), 'python', 'requirements-core.txt')
+const REQUIREMENTS_VISUALS_PATH = join(getPackageRoot(), 'python', 'requirements-visuals.txt')
 
-let cachedReadyPython: string | undefined
-let bootstrapPromise: Promise<string> | undefined
+const VERIFY_IMPORTS: Record<PythonDepLevel, string> = {
+  core: 'import pptx, PIL',
+  visuals: 'import pptx, matplotlib, PIL',
+}
+
+const REQUIREMENTS_FOR_LEVEL: Record<PythonDepLevel, string> = {
+  core: REQUIREMENTS_CORE_PATH,
+  visuals: REQUIREMENTS_VISUALS_PATH,
+}
+
+const cachedReadyPython: Partial<Record<PythonDepLevel, string>> = {}
+const bootstrapPromises: Partial<Record<PythonDepLevel, Promise<string>>> = {}
+
+export function getRequirementsPath(level: PythonDepLevel = 'visuals'): string {
+  return REQUIREMENTS_FOR_LEVEL[level]
+}
+
+export function resolvePipIndexUrl(configured?: string): string | undefined {
+  const fromArg = configured?.trim()
+  if (fromArg) return fromArg
+  const fromEnv = process.env.DSH_PPT_PIP_INDEX_URL?.trim()
+  if (fromEnv) return fromEnv
+  return undefined
+}
 
 function getCacheVenvDir(): string {
   const dshHome = process.env.DSH_HOME?.trim()
@@ -72,9 +98,9 @@ function candidateCommands(configured?: string): Array<{ bin: string; prefixArgs
   return list
 }
 
-async function canRunPptStudio(bin: string, prefixArgs: string[]): Promise<boolean> {
+async function canRunPptStudio(bin: string, prefixArgs: string[], level: PythonDepLevel): Promise<boolean> {
   try {
-    await execFileAsync(bin, [...prefixArgs, '-c', VERIFY_IMPORTS_CODE], { timeout: 10_000 })
+    await execFileAsync(bin, [...prefixArgs, '-c', VERIFY_IMPORTS[level]], { timeout: 10_000 })
     return true
   } catch {
     return false
@@ -107,55 +133,87 @@ async function hasUv(): Promise<boolean> {
   }
 }
 
-export async function ensurePythonReady(options: Pick<PythonCallOptions, 'pythonExecutable' | 'autoInstallPythonDeps'> = {}): Promise<{ bin: string; prefixArgs: string[] }> {
+export async function ensurePythonReady(
+  options: Pick<PythonCallOptions, 'pythonExecutable' | 'autoInstallPythonDeps' | 'depLevel' | 'pipIndexUrl'> = {},
+): Promise<{ bin: string; prefixArgs: string[] }> {
+  const level: PythonDepLevel = options.depLevel ?? 'visuals'
+  const reqPath = REQUIREMENTS_FOR_LEVEL[level]
+  const indexUrl = resolvePipIndexUrl(options.pipIndexUrl)
+
   if (options.pythonExecutable && options.pythonExecutable !== 'auto') {
     return { bin: options.pythonExecutable, prefixArgs: [] }
   }
-  if (cachedReadyPython && existsSync(cachedReadyPython)) {
-    return { bin: cachedReadyPython, prefixArgs: [] }
+
+  // Visuals level satisfies both visuals and core
+  const cachedVisuals = cachedReadyPython.visuals
+  if (cachedVisuals && existsSync(cachedVisuals)) {
+    return { bin: cachedVisuals, prefixArgs: [] }
+  }
+  const cachedForLevel = cachedReadyPython[level]
+  if (cachedForLevel && existsSync(cachedForLevel)) {
+    return { bin: cachedForLevel, prefixArgs: [] }
   }
 
   for (const c of candidateCommands(options.pythonExecutable)) {
-    if (await canRunPptStudio(c.bin, c.prefixArgs)) {
-      if (c.prefixArgs.length === 0) cachedReadyPython = c.bin
+    if (await canRunPptStudio(c.bin, c.prefixArgs, level)) {
+      if (c.prefixArgs.length === 0) {
+        cachedReadyPython[level] = c.bin
+        if (level === 'visuals') {
+          cachedReadyPython.core = c.bin
+        }
+      }
       return c
     }
   }
 
   if (options.autoInstallPythonDeps === false) {
+    const depDesc = level === 'core' ? 'python-pptx, Pillow' : 'python-pptx, matplotlib, Pillow'
+    const indexHint = indexUrl ? ` -i "${indexUrl}"` : ''
     throw new Error(
-      `Python dependencies (python-pptx, matplotlib, Pillow) are missing and autoInstallPythonDeps is disabled. Install them via: pip install -r "${REQUIREMENTS_PATH}"`,
+      `Python dependencies (${depDesc}) are missing and autoInstallPythonDeps is disabled. Install them via: pip install${indexHint} -r "${reqPath}"`,
     )
   }
 
-  if (!bootstrapPromise) {
-    bootstrapPromise = (async () => {
+  if (!bootstrapPromises[level]) {
+    bootstrapPromises[level] = (async () => {
       const venvDir = getCacheVenvDir()
       await mkdir(venvDir, { recursive: true })
       const venvPy = venvPythonOf(venvDir)
+      const indexArgs = indexUrl ? ['--index-url', indexUrl] : []
 
       if (await hasUv()) {
         await execFileAsync('uv', ['venv', '--allow-existing', venvDir], { timeout: 60_000 })
-        await execFileAsync('uv', ['pip', 'install', '--python', venvPy, '-r', REQUIREMENTS_PATH], { timeout: 240_000 })
+        await execFileAsync(
+          'uv',
+          ['pip', 'install', '--python', venvPy, ...indexArgs, '-r', reqPath],
+          { timeout: 240_000 },
+        )
       } else {
         const base = await findBasePython()
         if (!existsSync(venvPy)) {
           await execFileAsync(base.bin, [...base.prefixArgs, '-m', 'venv', venvDir], { timeout: 90_000 })
         }
-        await execFileAsync(venvPy, ['-m', 'pip', 'install', '--quiet', '-r', REQUIREMENTS_PATH], { timeout: 240_000 })
+        await execFileAsync(
+          venvPy,
+          ['-m', 'pip', 'install', '--quiet', ...indexArgs, '-r', reqPath],
+          { timeout: 240_000 },
+        )
       }
 
-      if (!(await canRunPptStudio(venvPy, []))) {
-        throw new Error(`Bootstrapped venv at ${venvDir} failed to import python-pptx/matplotlib/PIL.`)
+      if (!(await canRunPptStudio(venvPy, [], level))) {
+        throw new Error(`Bootstrapped venv at ${venvDir} failed to import required "${level}" packages.`)
       }
-      cachedReadyPython = venvPy
+      cachedReadyPython[level] = venvPy
+      if (level === 'visuals') {
+        cachedReadyPython.core = venvPy
+      }
       return venvPy
     })().finally(() => {
-      bootstrapPromise = undefined
+      bootstrapPromises[level] = undefined
     })
   }
 
-  const readyBin = await bootstrapPromise
+  const readyBin = await bootstrapPromises[level]!
   return { bin: readyBin, prefixArgs: [] }
 }
 
@@ -168,7 +226,11 @@ export async function runPythonCli<TResult>(
   payload: unknown,
   options: PythonCallOptions = {},
 ): Promise<TResult> {
-  const { bin: pythonBin, prefixArgs } = await ensurePythonReady(options)
+  const level: PythonDepLevel = options.depLevel ?? (
+    command === 'generate_chart' || command === 'generate_diagram' ? 'visuals' : 'core'
+  )
+  const reqPath = REQUIREMENTS_FOR_LEVEL[level]
+  const { bin: pythonBin, prefixArgs } = await ensurePythonReady({ ...options, depLevel: level })
   const timeoutMs = options.timeoutMs ?? 60_000
 
   return new Promise<TResult>((resolvePromise, rejectPromise) => {
@@ -224,7 +286,7 @@ export async function runPythonCli<TResult>(
         rejectPromise(
           new Error(
             `Failed to launch Python (${pythonBin}): ${err.message}. `
-              + `Ensure Python 3.10+ with python-pptx, matplotlib, and Pillow is installed (pip install -r "${REQUIREMENTS_PATH}").`,
+              + `Ensure Python 3.10+ dependencies are installed (pip install -r "${reqPath}").`,
           ),
         )
       })
@@ -243,7 +305,7 @@ export async function runPythonCli<TResult>(
             // Keep raw stderr
           }
           if (detail.includes('ModuleNotFoundError')) {
-            detail += `\nInstall dependencies via: ${pythonBin} -m pip install -r "${REQUIREMENTS_PATH}"`
+            detail += `\nInstall dependencies via: ${pythonBin} -m pip install -r "${reqPath}"`
           }
           rejectPromise(new Error(detail))
           return

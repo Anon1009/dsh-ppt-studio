@@ -6,6 +6,7 @@ export interface Config {
     defaultDpi: number;
     pythonExecutable: string;
     autoInstallPythonDeps: boolean;
+    pipIndexUrl: string;
 }
 export declare const Config: z<Partial<Config>, Config>;
 export declare const name = "ppt-studio-visuals";

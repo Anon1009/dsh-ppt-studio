@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "PPT Studio 演示文稿工坊",
-    "description": "提供 PPT 审美设计规范 Skill、6 套主题配色 Token、PPTX 版式体检与一键美化工具，以及同色系高清统计图表与架构图生成能力。",
+    "description": "4 个可独立开关子插件：设计规范 Skill 与 8 套主题/模板克隆、结构化读稿与一键建稿/重构/0–100 审美体检、原生图表与 8 类高清图示、LibreOffice 看图闭环，以及小学语文 35 分钟课堂课件套件。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

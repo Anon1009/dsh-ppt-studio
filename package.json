@@ -1,7 +1,7 @@
 {
   "name": "dsh-ppt-studio",
-  "version": "0.1.0",
-  "description": "DeepSeek Harness (dsh) PPT Studio — 设计规范 Skill、6 套主题色板、0–100 审美体检与一键美化、300 DPI 图表/图示生成插件包。",
+  "version": "1.0.0",
+  "description": "DeepSeek Harness (dsh) PPT Studio — 4 个独立可开关子插件：设计规范 Skill、8 套主题色板与模板克隆、全稿一键建稿/重构/0–100 审美体检、原生图表与 8 类图示、LibreOffice 看图闭环，以及小学语文 35 分钟课堂专项课件套件。",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -10,7 +10,9 @@
     "pptx",
     "powerpoint",
     "presentation",
-    "design"
+    "design",
+    "classroom",
+    "chinese-courseware"
   ],
   "author": "Anon1009",
   "license": "MIT",
@@ -42,6 +44,10 @@
     "./visuals": {
       "types": "./lib/visuals/index.d.ts",
       "default": "./lib/visuals/index.js"
+    },
+    "./classroom": {
+      "types": "./lib/classroom/index.d.ts",
+      "default": "./lib/classroom/index.js"
     },
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
