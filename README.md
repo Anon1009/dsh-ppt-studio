@@ -61,6 +61,22 @@ dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio
 2. 填入仓库地址：`https://github.com/Anon1009/dsh-ppt-studio`（或从 [Releases](https://github.com/Anon1009/dsh-ppt-studio/releases) 下载 `.tgz` 离线安装）。
 3. 在插件列表中按需启用/配置 `design-skill`、`beautifier`、`visuals`、`classroom`。
 
+### 方式三：作为独立 Agent Skill 安装（本地 Antigravity / `.agents/skills` / Claude Code / Codex）
+
+仓库同时提供了开箱即用的标准 Skill 目录 [`skills/ppt-studio/`](./skills/ppt-studio/)（内含 `SKILL.md`、全套 Python 引擎 `scripts/`、`assets/themes.json` 与 `references/primary-chinese-courseware.md`），可直接安装到任何支持 Agent Skills 的本地客户端：
+
+```bash
+# 方式 3a：通过 skills CLI 一键安装
+npx skills add Anon1009/dsh-ppt-studio --skill ppt-studio
+
+# 方式 3b：手动复制到本地全局 skills 目录（按所用客户端选择其一）
+git clone --depth 1 https://github.com/Anon1009/dsh-ppt-studio.git /tmp/dsh-ppt-studio
+mkdir -p ~/.agents/skills ~/.gemini/antigravity/skills
+cp -r /tmp/dsh-ppt-studio/skills/ppt-studio ~/.agents/skills/ppt-studio
+# 如使用本地 Antigravity，可同步复制一份到：
+cp -r /tmp/dsh-ppt-studio/skills/ppt-studio ~/.gemini/antigravity/skills/ppt-studio
+```
+
 ### Python 依赖分层与国内镜像加速
 
 - **按需分层**：
