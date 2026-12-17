@@ -116,7 +116,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
   const themeHint = `Recommended classroom themes: warm-storybook, ink-ricepaper (all built-in IDs: ${THEME_IDS.join(', ')}).`
 
   ctx.inject(['skills'], innerCtx => {
-    innerCtx.skills.registerProvider(() => ({
+    innerCtx.skills.registerProvider(control => ({
       name: 'ppt-studio-classroom',
       async list(options) {
         try {
@@ -142,12 +142,19 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
         }
       },
       async get(candidate, options) {
-        const raw = await readFile(skillFile, { encoding: 'utf8', signal: options.signal })
-        const parsed = parseSkillMarkdown(raw, skillFile)
-        const { rank: _rank, locator: _locator, ...summary } = candidate
-        return {
-          ...summary,
-          content: parsed.content,
+        try {
+          const raw = await readFile(skillFile, { encoding: 'utf8', signal: options.signal })
+          const parsed = parseSkillMarkdown(raw, skillFile)
+          const { rank: _rank, locator: _locator, ...summary } = candidate
+          return {
+            ...summary,
+            content: parsed.content,
+          }
+        } catch (err) {
+          if (options.signal?.aborted) throw err
+          ctx.logger?.warn?.(`ppt-studio-classroom: failed to read ${skillFile}: ${String(err)}`)
+          control.invalidate()
+          return undefined
         }
       },
     }))

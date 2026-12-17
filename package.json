@@ -1,6 +1,6 @@
 {
   "name": "dsh-ppt-studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "DeepSeek Harness (dsh) PPT Studio — 4 个独立可开关子插件：设计规范 Skill、8 套主题色板与模板克隆、全稿一键建稿/重构/0–100 审美体检、原生图表与 8 类图示、LibreOffice 看图闭环，以及小学语文 35 分钟课堂专项课件套件。",
   "keywords": [
     "dsh",
@@ -37,27 +37,36 @@
       "types": "./lib/design-skill/index.d.ts",
       "default": "./lib/design-skill/index.js"
     },
+    "./design-skill/locale/*.json": "./locale/design-skill/*.json",
+    "./design-skill/icon": "./icon.svg",
     "./beautifier": {
       "types": "./lib/beautifier/index.d.ts",
       "default": "./lib/beautifier/index.js"
     },
+    "./beautifier/locale/*.json": "./locale/beautifier/*.json",
+    "./beautifier/icon": "./icon.svg",
     "./visuals": {
       "types": "./lib/visuals/index.d.ts",
       "default": "./lib/visuals/index.js"
     },
+    "./visuals/locale/*.json": "./locale/visuals/*.json",
+    "./visuals/icon": "./icon.svg",
     "./classroom": {
       "types": "./lib/classroom/index.d.ts",
       "default": "./lib/classroom/index.js"
     },
+    "./classroom/locale/*.json": "./locale/classroom/*.json",
+    "./classroom/icon": "./icon.svg",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./locale/*.json": "./locale/*.json"
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "files": [
     "assets",
     "python",
     "scripts",
-    "locale/*.json",
+    "locale",
     "docs",
     "icon.svg",
     "cordis.patch.yml",
@@ -92,10 +101,10 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.0",
-    "@deepseek-ai/dsh-skill": ">=0.1.0 <1.0.0",
-    "@deepseek-ai/dsh-system-prompt": ">=0.1.0 <1.0.0",
-    "@deepseek-ai/dsh-tools": ">=0.1.0 <1.0.0",
-    "@deepseek-ai/dsh-working-directory": ">=0.1.0 <1.0.0"
+    "@deepseek-ai/dsh-skill": ">=0.1.0-alpha.0 <1.0.0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.1.0-alpha.0 <1.0.0",
+    "@deepseek-ai/dsh-tools": ">=0.1.0-alpha.0 <1.0.0",
+    "@deepseek-ai/dsh-working-directory": ">=0.1.0-alpha.0 <1.0.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-skill": {
@@ -109,11 +118,16 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-skill": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-working-directory": "0.2.2-rc.2",
+    "@deepseek-ai/cordis": "^4.2.1",
+    "@deepseek-ai/dsh-app-boot": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session-data-persisted": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session-store": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-skill": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-tool-registry-native": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.3",
     "@types/node": "^22.0.0",
     "typescript": "^5.8.0"
   }

@@ -61,7 +61,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
   const skillDir = join(getPackageRoot(), 'assets', 'skills', SKILL_NAME)
   const skillFile = join(skillDir, 'SKILL.md')
 
-  ctx.skills.registerProvider(() => ({
+  ctx.skills.registerProvider(control => ({
     name: 'ppt-studio',
     async list(options) {
       try {
@@ -87,12 +87,19 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
       }
     },
     async get(candidate, options) {
-      const raw = await readFile(skillFile, { encoding: 'utf8', signal: options.signal })
-      const parsed = parseSkillMarkdown(raw, skillFile)
-      const { rank: _rank, locator: _locator, ...summary } = candidate
-      return {
-        ...summary,
-        content: parsed.content,
+      try {
+        const raw = await readFile(skillFile, { encoding: 'utf8', signal: options.signal })
+        const parsed = parseSkillMarkdown(raw, skillFile)
+        const { rank: _rank, locator: _locator, ...summary } = candidate
+        return {
+          ...summary,
+          content: parsed.content,
+        }
+      } catch (err) {
+        if (options.signal?.aborted) throw err
+        ctx.logger?.warn?.(`ppt-studio-design-skill: failed to read ${skillFile}: ${String(err)}`)
+        control.invalidate()
+        return undefined
       }
     },
   }))
@@ -101,6 +108,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
     innerCtx.tools.register(defineTool({
       name: 'ppt_list_themes',
       description: 'List all built-in PPT Studio design themes (including classroom eye-care themes) merged with any custom themes extracted via ppt_extract_theme.',
+      host: 'independent',
       parameters: {},
       output: {
         schema: {
@@ -154,6 +162,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
     innerCtx.tools.register(defineTool({
       name: 'ppt_get_theme',
       description: `Get the full design tokens (colors, chart palette, typography sizes, margins, and gutters) for a built-in theme (${THEME_IDS.join(', ')}) or any custom extracted theme ID.`,
+      host: 'independent',
       parameters: {
         theme: {
           type: 'string',

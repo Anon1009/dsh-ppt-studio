@@ -4,8 +4,8 @@
   <p><strong>DeepSeek Harness (<code>dsh</code>) 一站式 PPT 创作、重构与小学语文课堂课件插件包</strong></p>
   <p>中文零乱码底座 · 8 套主题与模板克隆 · 12 种通用版式 + 6 种小学语文版式 · 原生可编辑图表与 8 类图示 · 0–100 审美/课堂体检 · LibreOffice 拼图预览</p>
   <p>
-    <a href="https://github.com/Anon1009/dsh-ppt-studio/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-2563EB?style=flat-square" alt="Release v1.0.0" /></a>
-    <img src="https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.1.0--alpha-0F172A?style=flat-square" alt="DeepSeek Harness" />
+    <a href="https://github.com/Anon1009/dsh-ppt-studio/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/release-v1.1.0-2563EB?style=flat-square" alt="Release v1.1.0" /></a>
+    <img src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.x%20%7C%200.3.0--rc.3%2B-0F172A?style=flat-square" alt="DeepSeek Harness 0.2.x | 0.3.0-rc.3+" />
     <img src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square" alt="License MIT" />
   </p>
   <p><a href="./docs/DETAIL.zh.md">详细文档 (中文)</a> · <a href="./docs/DETAIL.md">Documentation (English)</a></p>
@@ -43,22 +43,24 @@
 
 ## 快速安装
 
-> 仓库已提交预编译的 `lib/` 产物，兼容 `pnpm 11` **免构建直接安装**。
+> 仓库已提交预编译的 `lib/` 产物，兼容 `pnpm 11/12` **免构建直接安装**，已完成 **DeepSeek Harness `v0.3.0-rc.3`+** 全面适配（同时向下兼容 `v0.2.x`）。
+>
+> **DSH `v0.3.0+` 使用提示**：DSH `v0.3.0-rc.2` 起，内置的 **Chat（聊天模式）** 仅开放 `web_search` 与 `web_fetch` 工具；请新建 **Standard（标准模式）** 或 **PTC** 会话来调用 PPT Studio 的全部 14 个工具与 2 套 Skill。
 
-### 方式一：CLI 一键安装（推荐）
+### 方式一：CLI 一键安装 / 升级（推荐）
 
 ```bash
-# 安装 v1.0.0 稳定版
-dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio#v1.0.0
+# 安装或升级到 v1.1.0（已适配 DSH v0.3.0-rc.3+）
+dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio#v1.1.0
 
 # 或安装最新 main 分支
 dsh plugin --profile web add https://github.com/Anon1009/dsh-ppt-studio
 ```
 
-### 方式二：在 DSH Web 界面安装
+### 方式二：在 DSH Web / Desktop 界面安装
 
-1. 打开 DeepSeek Harness Web 侧边栏 **Plugins → Add plugin**。
-2. 填入仓库地址：`https://github.com/Anon1009/dsh-ppt-studio`（或从 [Releases](https://github.com/Anon1009/dsh-ppt-studio/releases) 下载 `.tgz` 离线安装）。
+1. 打开 DeepSeek Harness 侧边栏 **Plugins → Add plugin**。
+2. 填入仓库地址：`https://github.com/Anon1009/dsh-ppt-studio#v1.1.0`（或从 [Releases](https://github.com/Anon1009/dsh-ppt-studio/releases) 下载 `.tgz` 离线安装）。
 3. 在插件列表中按需启用/配置 `design-skill`、`beautifier`、`visuals`、`classroom`。
 
 ### 方式三：作为独立 Agent Skill 安装（本地 Antigravity / `.agents/skills` / Claude Code / Codex）

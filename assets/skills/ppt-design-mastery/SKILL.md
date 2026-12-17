@@ -7,7 +7,7 @@ description: PPT visual design, 16:9 grid geometry, typography hierarchy, 60-30-
 
 Use this skill whenever creating a new PowerPoint presentation (`.pptx`) or inspecting/polishing/redesigning an existing deck so that every slide looks like it came from a top consulting or design studio rather than a plain text dump.
 
-Always finish with `ppt_audit` and `ppt_render_preview` (or `office_render` if available) to visually inspect rendered PNGs and `contact-sheet.png`.
+Always finish with `ppt_audit` and `ppt_render_preview` (or `document_render` if available) to visually inspect rendered PNGs and `contact-sheet.png`.
 
 ## 1. Visual Design Principles (Non-Negotiable Rules)
 

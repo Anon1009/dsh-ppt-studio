@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "PPT Studio: Design system & themes",
+    "description": "Registers the ppt-design-mastery skill, 8 built-in themes, custom theme extraction (ppt_extract_theme), and design-token tools."
+  }
+}
